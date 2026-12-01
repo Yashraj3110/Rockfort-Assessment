@@ -1,82 +1,138 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  View,
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
   Text,
   TextInput,
-  ScrollView,
-  StyleSheet,
-  Pressable,
-  StatusBar,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-const categories = [
-  { id: 1, name: "Cleaning", icon: "🧹", color: "#E5F5F2" },
-  { id: 2, name: "Plumbing", icon: "🔧", color: "#EAF0FF" },
-  { id: 3, name: "Electrical", icon: "💡", color: "#FFF5DF" },
-  { id: 4, name: "Painting", icon: "🎨", color: "#FCEBEE" },
-  { id: 5, name: "Appliance", icon: "🧊", color: "#E9F5FC" },
-  { id: 6, name: "Pest Control", icon: "🐜", color: "#F1EDFC" },
-  { id: 7, name: "Carpentry", icon: "🪚", color: "#F9EFE5" },
-  { id: 8, name: "More", icon: "➕", color: "#EEEEF0" },
-];
-
-const services = [
-  {
-    id: 1,
-    name: "Full Home Cleaning",
-    category: "Cleaning",
-    price: "₹1,499",
-    duration: "3-4 hours",
-    rating: "4.8",
-    icon: "🧹",
-  },
-  {
-    id: 2,
-    name: "Bathroom Cleaning",
-    category: "Cleaning",
-    price: "₹499",
-    duration: "1 hour",
-    rating: "4.9",
-    icon: "🚿",
-  },
-  {
-    id: 3,
-    name: "AC Service",
-    category: "Appliance",
-    price: "₹599",
-    duration: "1-2 hours",
-    rating: "4.7",
-    icon: "❄️",
-  },
-];
+import {
+  City,
+  ServiceCategory,
+  ServiceItem,
+  extractApiError,
+  fetchCategories,
+  fetchCities,
+  fetchServices,
+  formatCurrency,
+  formatDuration,
+  getCategoryColor,
+  getCategoryEmoji,
+} from "@/services/homeease";
 
 export default function HomeScreen() {
+  const router = useRouter();
   const [search, setSearch] = useState("");
-const router = useRouter();
-  const filteredServices = services.filter((service) =>
-    service.name.toLowerCase().includes(search.toLowerCase()),
-  );
+  const [cities, setCities] = useState<City[]>([]);
+  const [selectedCity, setSelectedCity] = useState<City | null>(null);
+  const [cityModalVisible, setCityModalVisible] = useState(false);
+
+  const [categories, setCategories] = useState<ServiceCategory[]>([]);
+  const [services, setServices] = useState<ServiceItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadHomeData = useCallback(async (isRefresh = false) => {
+    try {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError("");
+
+      const [cityList, categoryList, featuredServices] = await Promise.all([
+        fetchCities().catch(() => [] as City[]),
+        fetchCategories(),
+        fetchServices({ featured: true, per_page: 20 }),
+      ]);
+
+      setCities(cityList);
+      setSelectedCity((prev) => {
+        if (prev && cityList.some((c) => c.id === prev.id)) return prev;
+        return cityList[0] ?? null;
+      });
+      setCategories(categoryList);
+
+      if (featuredServices.length > 0) {
+        setServices(featuredServices);
+      } else {
+        const allServices = await fetchServices({ per_page: 20 });
+        setServices(allServices);
+      }
+    } catch (err: any) {
+      setError(
+        extractApiError(err, "Unable to load home data. Please try again."),
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadHomeData();
+  }, [loadHomeData]);
+
+  const filteredServices = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return services;
+    return services.filter(
+      (service) =>
+        service.name.toLowerCase().includes(q) ||
+        (service.description || "").toLowerCase().includes(q) ||
+        (service.category?.name || "").toLowerCase().includes(q),
+    );
+  }, [services, search]);
+
+  const visibleCategories = useMemo(() => categories.slice(0, 7), [categories]);
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <StatusBar barStyle="dark-content" />
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadHomeData(true)}
+            tintColor="#087F75"
+          />
+        }
+      >
         {/* Header */}
         <View style={styles.header}>
           <View>
             <Text style={styles.greeting}>Good afternoon 👋</Text>
             <Text style={styles.userName}>What do you need today?</Text>
 
-            <Pressable style={styles.location}>
+            <Pressable
+              style={styles.location}
+              onPress={() => cities.length > 0 && setCityModalVisible(true)}
+            >
               <Text style={styles.locationIcon}>📍</Text>
-              <Text style={styles.locationText}>Kota, Rajasthan</Text>
-              <Text style={styles.chevron}>⌄</Text>
+              <Text style={styles.locationText}>
+                {selectedCity
+                  ? `${selectedCity.name}, ${selectedCity.state}`
+                  : "Select city"}
+              </Text>
+              {cities.length > 0 && <Text style={styles.chevron}>⌄</Text>}
             </Pressable>
           </View>
 
-          <Pressable style={styles.notification}>
+          <Pressable
+            style={styles.notification}
+            onPress={() => router.push("/(tabs)/bookings")}
+          >
             <Text style={styles.notificationIcon}>🔔</Text>
             <View style={styles.notificationDot} />
           </Pressable>
@@ -90,9 +146,26 @@ const router = useRouter();
             placeholderTextColor="#92999E"
             value={search}
             onChangeText={setSearch}
+            returnKeyType="search"
+            onSubmitEditing={() => {
+              if (search.trim()) {
+                router.push({
+                  pathname: "/services",
+                  params: { search: search.trim() },
+                });
+              }
+            }}
             style={styles.searchInput}
           />
-          <Text style={styles.filterIcon}>☷</Text>
+          {search.length > 0 ? (
+            <Pressable onPress={() => setSearch("")}>
+              <Text style={styles.clearSearch}>✕</Text>
+            </Pressable>
+          ) : (
+            <Pressable onPress={() => router.push("/services")}>
+              <Text style={styles.filterIcon}>☷</Text>
+            </Pressable>
+          )}
         </View>
 
         {/* Promotional Banner */}
@@ -118,96 +191,181 @@ const router = useRouter();
           <Text style={styles.bannerSparkle}>✨</Text>
         </View>
 
-        {/* Categories */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Explore Categories</Text>
-            <Pressable onPress={() => router.push("/services")}>
-              <Text style={styles.seeAll}>See all →</Text>
+        {loading ? (
+          <View style={styles.stateBox}>
+            <ActivityIndicator size="large" color="#087F75" />
+            <Text style={styles.stateText}>Loading services & categories...</Text>
+          </View>
+        ) : error ? (
+          <View style={styles.errorCard}>
+            <Text style={styles.errorTitle}>Unable to load catalogue</Text>
+            <Text style={styles.errorMessage}>{error}</Text>
+            <Pressable style={styles.retryButton} onPress={() => loadHomeData()}>
+              <Text style={styles.retryText}>Try Again</Text>
             </Pressable>
           </View>
+        ) : (
+          <>
+            {/* Categories */}
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Explore Categories</Text>
+                <Pressable onPress={() => router.push("/services")}>
+                  <Text style={styles.seeAll}>See all →</Text>
+                </Pressable>
+              </View>
 
-          <View style={styles.categoryGrid}>
-            {categories.map((category) => (
-              <Pressable
-                key={category.id}
-                style={styles.categoryItem}
-                onPress={() =>
-                  category.name === "More"
-                    ? router.push("/services")
-                    : router.push({
-                        pathname: "/services",
-                        params: { category: category.name },
-                      })
-                }
-              >
-                <View
-                  style={[
-                    styles.categoryIconBox,
-                    { backgroundColor: category.color },
-                  ]}
-                >
-                  <Text style={styles.categoryEmoji}>{category.icon}</Text>
+              {visibleCategories.length === 0 ? (
+                <Text style={styles.emptyText}>No categories available.</Text>
+              ) : (
+                <View style={styles.categoryGrid}>
+                  {visibleCategories.map((category, index) => (
+                    <Pressable
+                      key={category.id}
+                      style={styles.categoryItem}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/services",
+                          params: {
+                            categoryId: String(category.id),
+                            category: category.name,
+                          },
+                        })
+                      }
+                    >
+                      <View
+                        style={[
+                          styles.categoryIconBox,
+                          { backgroundColor: getCategoryColor(index) },
+                        ]}
+                      >
+                        <Text style={styles.categoryEmoji}>
+                          {getCategoryEmoji(category.name, category.icon)}
+                        </Text>
+                      </View>
+                      <Text style={styles.categoryName} numberOfLines={2}>
+                        {category.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+
+                  <Pressable
+                    style={styles.categoryItem}
+                    onPress={() => router.push("/services")}
+                  >
+                    <View
+                      style={[
+                        styles.categoryIconBox,
+                        { backgroundColor: "#EEEEF0" },
+                      ]}
+                    >
+                      <Text style={styles.categoryEmoji}>➕</Text>
+                    </View>
+                    <Text style={styles.categoryName}>More</Text>
+                  </Pressable>
                 </View>
-                <Text style={styles.categoryName}>{category.name}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        {/* Popular Services */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.sectionTitle}>Popular Services</Text>
-              <Text style={styles.sectionSubtitle}>
-                Services loved by customers
-              </Text>
+              )}
             </View>
 
-            <Pressable onPress={() => router.push("/services")}>
-              <Text style={styles.seeAll}>See all →</Text>
-            </Pressable>
-          </View>
+            {/* Popular Services */}
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <View>
+                  <Text style={styles.sectionTitle}>Popular Services</Text>
+                  <Text style={styles.sectionSubtitle}>
+                    Services loved by customers
+                  </Text>
+                </View>
 
-          {filteredServices.map((service) => (
-            <Pressable
-              key={service.id}
-              style={styles.serviceCard}
-              onPress={() => router.push(`/service/${service.id}`)}
-            >
-              <View style={styles.serviceImage}>
-                <Text style={styles.serviceEmoji}>{service.icon}</Text>
+                <Pressable onPress={() => router.push("/services")}>
+                  <Text style={styles.seeAll}>See all →</Text>
+                </Pressable>
               </View>
 
-              <View style={styles.serviceInfo}>
-                <Text style={styles.serviceCategory}>{service.category}</Text>
-                <Text style={styles.serviceName}>{service.name}</Text>
+              {filteredServices.map((service) => {
+                const categoryName = service.category?.name || "Service";
+                return (
+                  <Pressable
+                    key={service.id}
+                    style={styles.serviceCard}
+                    onPress={() => router.push(`/service/${service.id}`)}
+                  >
+                    <View style={styles.serviceImage}>
+                      <Text style={styles.serviceEmoji}>
+                        {getCategoryEmoji(categoryName, service.category?.icon)}
+                      </Text>
+                    </View>
 
-                <Text style={styles.serviceMeta}>
-                  ⭐ {service.rating} · {service.duration}
+                    <View style={styles.serviceInfo}>
+                      <Text style={styles.serviceCategory}>{categoryName}</Text>
+                      <Text style={styles.serviceName}>{service.name}</Text>
+
+                      <Text style={styles.serviceMeta}>
+                        ⏱ {formatDuration(service.duration_minutes)}
+                      </Text>
+
+                      <Text style={styles.servicePrice}>
+                        {formatCurrency(service.price)}
+                      </Text>
+                    </View>
+
+                    <Pressable
+                      style={styles.addButton}
+                      onPress={() => router.push(`/service/${service.id}`)}
+                    >
+                      <Text style={styles.addButtonText}>+</Text>
+                    </Pressable>
+                  </Pressable>
+                );
+              })}
+
+              {filteredServices.length === 0 && (
+                <Text style={styles.emptyText}>
+                  No matching services found.
                 </Text>
+              )}
+            </View>
+          </>
+        )}
 
-                <Text style={styles.servicePrice}>{service.price}</Text>
-              </View>
-
-              <Pressable
-                style={styles.addButton}
-                onPress={() => router.push(`/service/${service.id}`)}
-              >
-                <Text style={styles.addButtonText}>+</Text>
-              </Pressable>
-            </Pressable>
-          ))}
-
-          {filteredServices.length === 0 && (
-            <Text style={styles.emptyText}>No matching services found.</Text>
-          )}
-        </View>
-
-        {/* Bottom spacing */}
         <View style={{ height: 25 }} />
       </ScrollView>
+
+      {/* City Picker Modal */}
+      <Modal
+        visible={cityModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCityModalVisible(false)}
+      >
+        <Pressable
+          style={styles.modalOverlay}
+          onPress={() => setCityModalVisible(false)}
+        >
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <Text style={styles.modalTitle}>Select Service City</Text>
+            {cities.map((city) => {
+              const active = selectedCity?.id === city.id;
+              return (
+                <Pressable
+                  key={city.id}
+                  style={[styles.cityOption, active && styles.cityOptionActive]}
+                  onPress={() => {
+                    setSelectedCity(city);
+                    setCityModalVisible(false);
+                  }}
+                >
+                  <View>
+                    <Text style={styles.cityName}>{city.name}</Text>
+                    <Text style={styles.cityState}>{city.state}</Text>
+                  </View>
+                  <Text style={styles.cityCheck}>{active ? "✓" : ""}</Text>
+                </Pressable>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -295,6 +453,11 @@ const styles = StyleSheet.create({
     color: "#172B2A",
     marginLeft: 10,
   },
+  clearSearch: {
+    fontSize: 16,
+    color: "#89928F",
+    paddingHorizontal: 6,
+  },
   filterIcon: {
     fontSize: 23,
     color: "#087F75",
@@ -356,6 +519,47 @@ const styles = StyleSheet.create({
     top: 18,
     fontSize: 22,
   },
+  stateBox: {
+    alignItems: "center",
+    paddingVertical: 45,
+    gap: 12,
+  },
+  stateText: {
+    color: "#89928F",
+    fontSize: 13,
+  },
+  errorCard: {
+    margin: 20,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: 22,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#F6D5D2",
+  },
+  errorTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#172B2A",
+  },
+  errorMessage: {
+    fontSize: 12,
+    color: "#B42318",
+    textAlign: "center",
+    marginTop: 6,
+  },
+  retryButton: {
+    backgroundColor: "#087F75",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 10,
+    marginTop: 14,
+  },
+  retryText: {
+    color: "#FFFFFF",
+    fontWeight: "700",
+    fontSize: 13,
+  },
   section: {
     marginTop: 28,
     paddingHorizontal: 20,
@@ -384,12 +588,12 @@ const styles = StyleSheet.create({
   categoryGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    justifyContent: "space-between",
+    gap: 10,
   },
   categoryItem: {
-    width: "23%",
+    width: "22.5%",
     alignItems: "center",
-    marginBottom: 18,
+    marginBottom: 14,
   },
   categoryIconBox: {
     width: 62,
@@ -474,5 +678,52 @@ const styles = StyleSheet.create({
     color: "#89928F",
     textAlign: "center",
     padding: 20,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    padding: 24,
+  },
+  modalCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    padding: 20,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: "#172B2A",
+    marginBottom: 14,
+  },
+  cityOption: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    marginBottom: 8,
+    backgroundColor: "#F7F9FA",
+  },
+  cityOptionActive: {
+    backgroundColor: "#E5F5F2",
+    borderWidth: 1,
+    borderColor: "#087F75",
+  },
+  cityName: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#172B2A",
+  },
+  cityState: {
+    fontSize: 11,
+    color: "#7C858A",
+    marginTop: 2,
+  },
+  cityCheck: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#087F75",
   },
 });

@@ -21,8 +21,18 @@ class Customer extends Model
         'phone_verified_at' => 'datetime',
     ];
 
+    public function tokens()
+    {
+        return $this->morphMany(PersonalAccessToken::class, 'tokenable');
+    }
+
     public function addresses()
     {
         return $this->hasMany(CustomerAddress::class);
+    }
+
+    public function bookings()
+    {
+        return $this->hasMany(Booking::class);
     }
 }

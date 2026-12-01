@@ -48,15 +48,19 @@ class ServiceCatalogueController extends Controller
         ]);
     }
 
-    // Get services, optionally filtered by category
+    // Get services, optionally filtered by category or search query
     public function services(Request $request)
     {
         $request->validate([
             'category_id' => ['nullable', 'integer', 'exists:homeease.service_categories,id'],
             'featured' => ['nullable', 'boolean'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $services = Service::with('category:id,name,slug')
+        $perPage = min((int) $request->input('per_page', 15), 100);
+
+        $services = Service::with('category:id,name,slug,icon')
             ->where('is_active', true)
             ->when($request->category_id, function ($query, $categoryId) {
                 $query->where('category_id', $categoryId);
@@ -64,8 +68,15 @@ class ServiceCatalogueController extends Controller
             ->when($request->boolean('featured'), function ($query) {
                 $query->where('is_featured', true);
             })
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $term = '%' . trim((string) $request->input('search')) . '%';
+                $query->where(function ($subQuery) use ($term) {
+                    $subQuery->where('name', 'like', $term)
+                        ->orWhere('description', 'like', $term);
+                });
+            })
             ->latest()
-            ->paginate(15);
+            ->paginate($perPage);
 
         return response()->json([
             'success' => true,
@@ -76,7 +87,7 @@ class ServiceCatalogueController extends Controller
     // Get individual service details
     public function showService($id)
     {
-        $service = Service::with('category:id,name,slug')
+        $service = Service::with('category:id,name,slug,icon')
             ->where('is_active', true)
             ->findOrFail($id);
 

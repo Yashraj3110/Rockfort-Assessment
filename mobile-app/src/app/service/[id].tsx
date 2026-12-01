@@ -1,165 +1,137 @@
-import { useState } from "react";
-import { View, Text, ScrollView, Pressable, StyleSheet } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-
-const services = [
-  {
-    id: 1,
-    name: "Full Home Cleaning",
-    category: "Cleaning",
-    price: 1499,
-    duration: "3-4 hours",
-    rating: "4.8",
-    icon: "🧹",
-    description:
-      "Complete home cleaning to make your living space fresh, hygienic and spotless.",
-    includes: [
-      "Living room cleaning",
-      "Bedroom cleaning",
-      "Floor sweeping and mopping",
-      "Dusting of furniture",
-      "Bathroom cleaning",
-    ],
-  },
-  {
-    id: 2,
-    name: "Bathroom Cleaning",
-    category: "Cleaning",
-    price: 499,
-    duration: "1 hour",
-    rating: "4.9",
-    icon: "🚿",
-    description:
-      "Professional bathroom cleaning to remove stains, dirt and germs.",
-    includes: [
-      "Toilet cleaning",
-      "Tile and floor cleaning",
-      "Washbasin cleaning",
-      "Mirror cleaning",
-    ],
-  },
-  {
-    id: 3,
-    name: "Kitchen Deep Cleaning",
-    category: "Cleaning",
-    price: 899,
-    duration: "2 hours",
-    rating: "4.7",
-    icon: "🍽️",
-    description:
-      "Detailed kitchen cleaning for a cleaner and healthier cooking space.",
-    includes: [
-      "Countertop cleaning",
-      "Sink cleaning",
-      "Cabinet exterior cleaning",
-      "Floor cleaning",
-    ],
-  },
-  {
-    id: 4,
-    name: "Tap Repair",
-    category: "Plumbing",
-    price: 299,
-    duration: "45 min",
-    rating: "4.8",
-    icon: "🔧",
-    description:
-      "Professional tap inspection and repair to fix leaks and common tap problems.",
-    includes: ["Tap inspection", "Leakage checking", "Basic repair service"],
-  },
-  {
-    id: 5,
-    name: "Pipe Leakage Repair",
-    category: "Plumbing",
-    price: 499,
-    duration: "1 hour",
-    rating: "4.6",
-    icon: "🚰",
-    description:
-      "Get help identifying and repairing common household pipe leakage issues.",
-    includes: [
-      "Leakage inspection",
-      "Pipe condition checking",
-      "Basic repair service",
-    ],
-  },
-  {
-    id: 6,
-    name: "Fan Installation",
-    category: "Electrical",
-    price: 349,
-    duration: "1 hour",
-    rating: "4.7",
-    icon: "💡",
-    description: "Professional installation of household ceiling fans.",
-    includes: [
-      "Installation inspection",
-      "Fan mounting",
-      "Basic connection checking",
-    ],
-  },
-  {
-    id: 7,
-    name: "AC Service",
-    category: "Appliance",
-    price: 599,
-    duration: "1-2 hours",
-    rating: "4.7",
-    icon: "❄️",
-    description: "Basic AC servicing to help maintain cooling performance.",
-    includes: ["Filter cleaning", "Basic inspection", "Indoor unit cleaning"],
-  },
-  {
-    id: 8,
-    name: "Wall Painting",
-    category: "Painting",
-    price: 1999,
-    duration: "4 hours",
-    rating: "4.8",
-    icon: "🎨",
-    description:
-      "Professional wall painting service to refresh your home interiors.",
-    includes: ["Surface inspection", "Basic preparation", "Painting service"],
-  },
-];
+import {
+  ServiceItem,
+  extractApiError,
+  fetchServiceById,
+  formatCurrency,
+  formatDuration,
+  getCategoryEmoji,
+} from "@/services/homeease";
 
 export default function ServiceDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
 
-  const [quantity, setQuantity] = useState(1);
+  const [service, setService] = useState<ServiceItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const service = services.find((item) => item.id === Number(id));
+  const loadService = useCallback(async () => {
+    if (!id) {
+      setError("Invalid service ID.");
+      setLoading(false);
+      return;
+    }
 
-  if (!service) {
+    try {
+      setLoading(true);
+      setError("");
+      const data = await fetchServiceById(id);
+      setService(data);
+    } catch (err: any) {
+      if (err?.response?.status === 404) {
+        setService(null);
+        setError("");
+      } else {
+        setError(
+          extractApiError(err, "Unable to load service details. Please try again."),
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    loadService();
+  }, [loadService]);
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/services");
+    }
+  };
+
+  if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backText}>‹</Text>
-        </Pressable>
-
-        <View style={styles.notFound}>
-          <Text style={styles.notFoundTitle}>Service not found</Text>
-          <Text style={styles.mutedText}>
-            This service is currently unavailable.
-          </Text>
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <View style={styles.header}>
+          <Pressable onPress={handleBack} style={styles.backButton}>
+            <Text style={styles.backText}>‹</Text>
+          </Pressable>
+          <Text style={styles.headerTitle}>Service Details</Text>
+        </View>
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color="#087F75" />
+          <Text style={styles.mutedText}>Loading service details...</Text>
         </View>
       </SafeAreaView>
     );
   }
 
-  const total = service.price * quantity;
+  if (error) {
+    return (
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <View style={styles.header}>
+          <Pressable onPress={handleBack} style={styles.backButton}>
+            <Text style={styles.backText}>‹</Text>
+          </Pressable>
+          <Text style={styles.headerTitle}>Service Details</Text>
+        </View>
+        <View style={styles.centered}>
+          <Text style={styles.notFoundTitle}>Unable to load service</Text>
+          <Text style={styles.mutedText}>{error}</Text>
+          <Pressable style={styles.retryButton} onPress={loadService}>
+            <Text style={styles.retryText}>Try Again</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!service) {
+    return (
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <View style={styles.header}>
+          <Pressable onPress={handleBack} style={styles.backButton}>
+            <Text style={styles.backText}>‹</Text>
+          </Pressable>
+          <Text style={styles.headerTitle}>Service Details</Text>
+        </View>
+        <View style={styles.centered}>
+          <Text style={styles.notFoundTitle}>Service not found</Text>
+          <Text style={styles.mutedText}>
+            This service is currently unavailable.
+          </Text>
+          <Pressable style={styles.retryButton} onPress={handleBack}>
+            <Text style={styles.retryText}>Browse Services</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const categoryName = service.category?.name || "Home Service";
+  const formattedPrice = formatCurrency(service.price);
+  const formattedDuration = formatDuration(service.duration_minutes);
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <View style={styles.header}>
-        <Pressable
-          onPress={() =>
-            router.canGoBack() ? router.back() : router.replace("/services")
-          }
-          style={styles.backButton}
-        >
+        <Pressable onPress={handleBack} style={styles.backButton}>
           <Text style={styles.backText}>‹</Text>
         </Pressable>
         <Text style={styles.headerTitle}>Service Details</Text>
@@ -170,95 +142,71 @@ export default function ServiceDetail() {
         contentContainerStyle={styles.content}
       >
         <View style={styles.hero}>
-          <Text style={styles.heroEmoji}>{service.icon}</Text>
+          {service.image ? (
+            <Image
+              source={{ uri: service.image }}
+              style={styles.heroImage}
+              resizeMode="cover"
+            />
+          ) : (
+            <Text style={styles.heroEmoji}>
+              {getCategoryEmoji(categoryName, service.category?.icon)}
+            </Text>
+          )}
           <View style={styles.heroTag}>
-            <Text style={styles.heroTagText}>Professional Service</Text>
+            <Text style={styles.heroTagText}>
+              {service.is_featured ? "★ Featured Service" : "Verified Service"}
+            </Text>
           </View>
         </View>
 
-        <Text style={styles.category}>{service.category}</Text>
+        <Text style={styles.category}>{categoryName}</Text>
         <Text style={styles.title}>{service.name}</Text>
 
         <View style={styles.metaRow}>
-          <Text style={styles.meta}>⭐ {service.rating} Rating</Text>
+          <Text style={styles.meta}>⏱ {formattedDuration}</Text>
           <Text style={styles.dot}>•</Text>
-          <Text style={styles.meta}>◷ {service.duration}</Text>
+          <Text style={styles.meta}>
+            {service.is_active ? "Available Now" : "Unavailable"}
+          </Text>
         </View>
 
         <View style={styles.priceCard}>
           <View>
-            <Text style={styles.priceLabel}>Starting from</Text>
-            <Text style={styles.price}>
-              ₹{service.price.toLocaleString("en-IN")}
-            </Text>
+            <Text style={styles.priceLabel}>Service price</Text>
+            <Text style={styles.price}>{formattedPrice}</Text>
           </View>
-          <Text style={styles.priceNote}>Per service</Text>
+          <View style={styles.durationBadge}>
+            <Text style={styles.durationBadgeText}>{formattedDuration}</Text>
+          </View>
         </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>About this service</Text>
-          <Text style={styles.description}>{service.description}</Text>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>What's included</Text>
-
-          {service.includes.map((item, index) => (
-            <View key={index} style={styles.includeRow}>
-              <Text style={styles.check}>✓</Text>
-              <Text style={styles.includeText}>{item}</Text>
-            </View>
-          ))}
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Select quantity</Text>
-
-          <View style={styles.quantityRow}>
-            <Text style={styles.quantityLabel}>Number of services</Text>
-
-            <View style={styles.quantityControls}>
-              <Pressable
-                onPress={() => setQuantity(Math.max(1, quantity - 1))}
-                style={styles.quantityButton}
-              >
-                <Text style={styles.quantityButtonText}>−</Text>
-              </Pressable>
-
-              <Text style={styles.quantity}>{quantity}</Text>
-
-              <Pressable
-                onPress={() => setQuantity(quantity + 1)}
-                style={styles.quantityButton}
-              >
-                <Text style={styles.quantityButtonText}>+</Text>
-              </Pressable>
-            </View>
-          </View>
+          <Text style={styles.description}>
+            {service.description ||
+              "Professional home service delivered by verified HomeEase specialists."}
+          </Text>
         </View>
 
         <View style={styles.summary}>
-          <Text style={styles.sectionTitle}>Price summary</Text>
+          <Text style={styles.sectionTitle}>Service Overview</Text>
 
           <View style={styles.summaryRow}>
-            <Text style={styles.mutedText}>Service price</Text>
-            <Text style={styles.summaryValue}>
-              ₹{service.price.toLocaleString("en-IN")}
-            </Text>
+            <Text style={styles.mutedText}>Category</Text>
+            <Text style={styles.summaryValue}>{categoryName}</Text>
           </View>
 
           <View style={styles.summaryRow}>
-            <Text style={styles.mutedText}>Quantity</Text>
-            <Text style={styles.summaryValue}>{quantity}</Text>
+            <Text style={styles.mutedText}>Estimated duration</Text>
+            <Text style={styles.summaryValue}>{formattedDuration}</Text>
           </View>
 
           <View style={styles.separator} />
 
           <View style={styles.summaryRow}>
             <Text style={styles.totalLabel}>Total amount</Text>
-            <Text style={styles.totalPrice}>
-              ₹{total.toLocaleString("en-IN")}
-            </Text>
+            <Text style={styles.totalPrice}>{formattedPrice}</Text>
           </View>
         </View>
       </ScrollView>
@@ -266,9 +214,7 @@ export default function ServiceDetail() {
       <View style={styles.bottomBar}>
         <View>
           <Text style={styles.bottomLabel}>Total amount</Text>
-          <Text style={styles.bottomPrice}>
-            ₹{total.toLocaleString("en-IN")}
-          </Text>
+          <Text style={styles.bottomPrice}>{formattedPrice}</Text>
         </View>
 
         <Pressable
@@ -276,10 +222,7 @@ export default function ServiceDetail() {
           onPress={() =>
             router.push({
               pathname: "/booking",
-              params: {
-                serviceId: String(service.id),
-                quantity: String(quantity),
-              },
+              params: { serviceId: String(service.id) },
             })
           }
         >
@@ -309,6 +252,13 @@ const styles = StyleSheet.create({
   },
   backText: { fontSize: 30, color: "#172B2A", marginTop: -4 },
   headerTitle: { fontSize: 19, fontWeight: "800", color: "#172B2A" },
+  centered: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    gap: 10,
+  },
   content: { padding: 20, paddingBottom: 30 },
   hero: {
     height: 190,
@@ -317,6 +267,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 22,
+    overflow: "hidden",
+  },
+  heroImage: {
+    width: "100%",
+    height: "100%",
   },
   heroEmoji: { fontSize: 85 },
   heroTag: {
@@ -349,44 +304,21 @@ const styles = StyleSheet.create({
   },
   priceLabel: { color: "#89928F", fontSize: 12 },
   price: { color: "#087F75", fontSize: 24, fontWeight: "800", marginTop: 4 },
-  priceNote: { color: "#89928F", fontSize: 11 },
+  durationBadge: {
+    backgroundColor: "#EAF5F2",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  durationBadgeText: { color: "#087F75", fontSize: 12, fontWeight: "700" },
   section: { marginTop: 25 },
   sectionTitle: { color: "#172B2A", fontSize: 17, fontWeight: "800" },
   description: {
-    color: "#77817D",
+    color: "#59645F",
     fontSize: 13,
     lineHeight: 21,
     marginTop: 10,
   },
-  includeRow: { flexDirection: "row", alignItems: "center", marginTop: 13 },
-  check: {
-    color: "#087F75",
-    fontSize: 16,
-    fontWeight: "800",
-    marginRight: 11,
-  },
-  includeText: { color: "#59645F", fontSize: 13 },
-  quantityRow: {
-    backgroundColor: "#FFFFFF",
-    padding: 15,
-    borderRadius: 14,
-    marginTop: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  quantityLabel: { color: "#59645F", fontSize: 12 },
-  quantityControls: { flexDirection: "row", alignItems: "center", gap: 15 },
-  quantityButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: "#EAF5F2",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  quantityButtonText: { color: "#087F75", fontSize: 20, fontWeight: "700" },
-  quantity: { color: "#172B2A", fontSize: 15, fontWeight: "800" },
   summary: {
     backgroundColor: "#FFFFFF",
     padding: 17,
@@ -398,7 +330,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginTop: 14,
   },
-  mutedText: { color: "#89928F", fontSize: 12 },
+  mutedText: { color: "#89928F", fontSize: 12, textAlign: "center" },
   summaryValue: { color: "#59645F", fontSize: 12, fontWeight: "600" },
   separator: { height: 1, backgroundColor: "#EEF0EF", marginTop: 16 },
   totalLabel: { color: "#172B2A", fontSize: 14, fontWeight: "800" },
@@ -427,6 +359,13 @@ const styles = StyleSheet.create({
     borderRadius: 13,
   },
   bookButtonText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
-  notFound: { flex: 1, alignItems: "center", justifyContent: "center" },
-  notFoundTitle: { color: "#172B2A", fontSize: 20, fontWeight: "800" },
+  notFoundTitle: { color: "#172B2A", fontSize: 19, fontWeight: "800" },
+  retryButton: {
+    backgroundColor: "#087F75",
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderRadius: 10,
+    marginTop: 8,
+  },
+  retryText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
 });

@@ -1,149 +1,134 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  View,
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import api from "@/services/api";
-
-const categories = [
-  "All",
-  "Cleaning",
-  "Plumbing",
-  "Electrical",
-  "Painting",
-  "Appliance",
-  "Pest Control",
-  "Carpentry",
-];
-
-type Service = {
-  id: number;
-  name: string;
-  category: string;
-  price: number;
-  duration: string;
-  rating: string;
-  icon: string;
-};
-
-// Assign an icon based on the service category.
-const getServiceIcon = (category: string) => {
-  const icons: Record<string, string> = {
-    Cleaning: "🧹",
-    Plumbing: "🔧",
-    Electrical: "💡",
-    Painting: "🎨",
-    Appliance: "❄️",
-    "Pest Control": "🐜",
-    Carpentry: "🪚",
-  };
-
-  return icons[category] || "🏠";
-};
-
-// Convert Laravel service data into the format used by this screen.
-const normalizeService = (item: any): Service => {
-  const category =
-    typeof item.category === "object"
-      ? item.category?.name || "Other"
-      : item.category || item.category_name || "Other";
-
-  const durationMinutes = Number(item.duration_minutes || 0);
-
-  return {
-    id: Number(item.id),
-    name: item.name || item.service_name || item.title || "Unnamed Service",
-    category,
-    price: Number(item.price ?? item.base_price ?? item.amount ?? 0),
-    duration:
-      item.duration ||
-      (durationMinutes ? `${durationMinutes} min` : "Contact for duration"),
-    rating: String(item.rating ?? item.average_rating ?? "New"),
-    icon: item.icon || getServiceIcon(category),
-  };
-};
+import {
+  ServiceCategory,
+  ServiceItem,
+  extractApiError,
+  fetchCategories,
+  fetchServices,
+  formatCurrency,
+  formatDuration,
+  getCategoryEmoji,
+} from "@/services/homeease";
 
 export default function ServicesScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ category?: string }>();
+  const params = useLocalSearchParams<{
+    categoryId?: string;
+    category?: string;
+    search?: string;
+  }>();
 
-  const [selectedCategory, setSelectedCategory] = useState(
-    params.category && categories.includes(params.category)
-      ? params.category
-      : "All",
+  const [categories, setCategories] = useState<ServiceCategory[]>([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(
+    params.categoryId ? Number(params.categoryId) : null,
   );
-
-  const [search, setSearch] = useState("");
-  const [services, setServices] = useState<Service[]>([]);
+  const [search, setSearch] = useState(params.search || "");
+  const [services, setServices] = useState<ServiceItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-  // Fetch services from Laravel.
-  const loadServices = async () => {
-    try {
-      setLoading(true);
-      setError("");
+  // Load categories from the backend.
+  useEffect(() => {
+    let active = true;
 
-      const response = await api.get("/services");
+    const loadCategories = async () => {
+      try {
+        const list = await fetchCategories();
+        if (!active) return;
+        setCategories(list);
 
-      const payload = response.data;
+        if (!params.categoryId && params.category) {
+          const matched = list.find(
+            (cat) => cat.name.toLowerCase() === params.category?.toLowerCase(),
+          );
+          if (matched) {
+            setSelectedCategoryId(matched.id);
+          }
+        }
+      } catch (err: any) {
+        console.error("Categories API error:", err.response?.data || err.message);
+      }
+    };
 
-      const serviceList = Array.isArray(payload)
-        ? payload
-        : Array.isArray(payload.services)
-          ? payload.services
-          : Array.isArray(payload.data)
-            ? payload.data
-            : Array.isArray(payload.data?.data)
-              ? payload.data.data
-              : [];
+    loadCategories();
+    return () => {
+      active = false;
+    };
+  }, [params.category, params.categoryId]);
 
-      setServices(serviceList.map(normalizeService));
-    } catch (err: any) {
-      console.error("Services API error:", err.response?.data || err.message);
-
-      setError(
-        err.response?.data?.message ||
-          "Unable to load services. Please try again.",
+  // Sync URL params when navigating again with new category or search.
+  useEffect(() => {
+    if (params.categoryId) {
+      setSelectedCategoryId(Number(params.categoryId));
+    } else if (params.category && categories.length > 0) {
+      const matched = categories.find(
+        (cat) => cat.name.toLowerCase() === params.category?.toLowerCase(),
       );
-    } finally {
-      setLoading(false);
+      setSelectedCategoryId(matched ? matched.id : null);
+    } else if (!params.category && !params.categoryId) {
+      setSelectedCategoryId(null);
     }
-  };
+
+    if (typeof params.search === "string") {
+      setSearch(params.search);
+    }
+  }, [params.categoryId, params.category, params.search, categories]);
+
+  const loadServices = useCallback(
+    async (isRefresh = false) => {
+      try {
+        if (isRefresh) {
+          setRefreshing(true);
+        } else {
+          setLoading(true);
+        }
+        setError("");
+
+        const list = await fetchServices({
+          category_id: selectedCategoryId ?? undefined,
+          per_page: 100,
+        });
+        setServices(list);
+      } catch (err: any) {
+        setError(
+          extractApiError(err, "Unable to load services. Please try again."),
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [selectedCategoryId],
+  );
 
   useEffect(() => {
     loadServices();
-  }, []);
+  }, [loadServices]);
 
-  // Update category when navigating with a category parameter.
-  useEffect(() => {
-    setSelectedCategory(
-      params.category && categories.includes(params.category)
-        ? params.category
-        : "All",
-    );
-  }, [params.category]);
-
-  // Apply category and search filters.
   const filteredServices = useMemo(() => {
-    return services.filter((service) => {
-      const matchesCategory =
-        selectedCategory === "All" || service.category === selectedCategory;
+    const query = search.trim().toLowerCase();
+    if (!query) return services;
 
-      const matchesSearch = service.name
-        .toLowerCase()
-        .includes(search.toLowerCase());
-
-      return matchesCategory && matchesSearch;
-    });
-  }, [services, selectedCategory, search]);
+    return services.filter(
+      (service) =>
+        service.name.toLowerCase().includes(query) ||
+        (service.description || "").toLowerCase().includes(query) ||
+        (service.category?.name || "").toLowerCase().includes(query),
+    );
+  }, [services, search]);
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -151,7 +136,7 @@ export default function ServicesScreen() {
       <View style={styles.header}>
         <Pressable
           onPress={() =>
-            router.canGoBack() ? router.back() : router.replace("/(tabs)/index")
+            router.canGoBack() ? router.back() : router.replace("/(tabs)")
           }
           style={styles.backButton}
         >
@@ -169,7 +154,6 @@ export default function ServicesScreen() {
       {/* Search */}
       <View style={styles.searchBox}>
         <Text style={styles.searchIcon}>⌕</Text>
-
         <TextInput
           placeholder="Search services..."
           placeholderTextColor="#929B98"
@@ -177,6 +161,11 @@ export default function ServicesScreen() {
           onChangeText={setSearch}
           style={styles.searchInput}
         />
+        {search.length > 0 && (
+          <Pressable onPress={() => setSearch("")}>
+            <Text style={styles.clearText}>✕</Text>
+          </Pressable>
+        )}
       </View>
 
       {/* Categories */}
@@ -186,31 +175,55 @@ export default function ServicesScreen() {
         style={styles.categoryScroll}
         contentContainerStyle={styles.categoryContent}
       >
-        {categories.map((category) => (
-          <Pressable
-            key={category}
-            onPress={() => setSelectedCategory(category)}
+        <Pressable
+          onPress={() => setSelectedCategoryId(null)}
+          style={[
+            styles.categoryButton,
+            selectedCategoryId === null && styles.activeCategory,
+          ]}
+        >
+          <Text
             style={[
-              styles.categoryButton,
-              selectedCategory === category && styles.activeCategory,
+              styles.categoryText,
+              selectedCategoryId === null && styles.activeCategoryText,
             ]}
           >
-            <Text
-              style={[
-                styles.categoryText,
-                selectedCategory === category && styles.activeCategoryText,
-              ]}
+            All
+          </Text>
+        </Pressable>
+
+        {categories.map((category) => {
+          const active = selectedCategoryId === category.id;
+          return (
+            <Pressable
+              key={category.id}
+              onPress={() => setSelectedCategoryId(category.id)}
+              style={[styles.categoryButton, active && styles.activeCategory]}
             >
-              {category}
-            </Text>
-          </Pressable>
-        ))}
+              <Text
+                style={[
+                  styles.categoryText,
+                  active && styles.activeCategoryText,
+                ]}
+              >
+                {category.name}
+              </Text>
+            </Pressable>
+          );
+        })}
       </ScrollView>
 
       {/* Services List */}
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.serviceList}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadServices(true)}
+            tintColor="#087F75"
+          />
+        }
       >
         {loading ? (
           <View style={styles.empty}>
@@ -220,56 +233,74 @@ export default function ServicesScreen() {
         ) : error ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Unable to load services</Text>
-
             <Text style={styles.emptyText}>{error}</Text>
-
-            <Pressable style={styles.retryButton} onPress={loadServices}>
+            <Pressable
+              style={styles.retryButton}
+              onPress={() => loadServices()}
+            >
               <Text style={styles.retryText}>Try Again</Text>
             </Pressable>
           </View>
         ) : (
           <>
             <Text style={styles.resultText}>
-              {filteredServices.length} services available
+              {filteredServices.length}{" "}
+              {filteredServices.length === 1 ? "service" : "services"} available
             </Text>
 
-            {filteredServices.map((service) => (
-              <Pressable
-                key={service.id}
-                style={styles.serviceCard}
-                onPress={() => router.push(`/service/${service.id}`)}
-              >
-                <View style={styles.serviceImage}>
-                  <Text style={styles.serviceEmoji}>{service.icon}</Text>
-                </View>
+            {filteredServices.map((service) => {
+              const categoryName = service.category?.name || "Service";
+              return (
+                <Pressable
+                  key={service.id}
+                  style={styles.serviceCard}
+                  onPress={() => router.push(`/service/${service.id}`)}
+                >
+                  <View style={styles.serviceImage}>
+                    <Text style={styles.serviceEmoji}>
+                      {getCategoryEmoji(categoryName, service.category?.icon)}
+                    </Text>
+                  </View>
 
-                <View style={styles.serviceInfo}>
-                  <Text style={styles.serviceCategory}>{service.category}</Text>
+                  <View style={styles.serviceInfo}>
+                    <Text style={styles.serviceCategory}>{categoryName}</Text>
+                    <Text style={styles.serviceName}>{service.name}</Text>
+                    {!!service.description && (
+                      <Text style={styles.serviceDesc} numberOfLines={1}>
+                        {service.description}
+                      </Text>
+                    )}
+                    <Text style={styles.serviceMeta}>
+                      ⏱ {formatDuration(service.duration_minutes)}
+                    </Text>
+                    <Text style={styles.servicePrice}>
+                      {formatCurrency(service.price)}
+                    </Text>
+                  </View>
 
-                  <Text style={styles.serviceName}>{service.name}</Text>
-
-                  <Text style={styles.serviceMeta}>
-                    ⭐ {service.rating} · {service.duration}
-                  </Text>
-
-                  <Text style={styles.servicePrice}>
-                    ₹{service.price.toLocaleString("en-IN")}
-                  </Text>
-                </View>
-
-                <Text style={styles.arrow}>›</Text>
-              </Pressable>
-            ))}
+                  <Text style={styles.arrow}>›</Text>
+                </Pressable>
+              );
+            })}
 
             {filteredServices.length === 0 && (
               <View style={styles.empty}>
                 <Text style={styles.emptyIcon}>🔍</Text>
-
                 <Text style={styles.emptyTitle}>No services found</Text>
-
                 <Text style={styles.emptyText}>
                   Try another search or category.
                 </Text>
+                {(selectedCategoryId !== null || search.length > 0) && (
+                  <Pressable
+                    style={styles.retryButton}
+                    onPress={() => {
+                      setSelectedCategoryId(null);
+                      setSearch("");
+                    }}
+                  >
+                    <Text style={styles.retryText}>Reset Filters</Text>
+                  </Pressable>
+                )}
               </View>
             )}
           </>
@@ -332,6 +363,11 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 10,
     color: "#172B2A",
+  },
+  clearText: {
+    fontSize: 15,
+    color: "#89928F",
+    paddingHorizontal: 6,
   },
   categoryScroll: {
     flexGrow: 0,
@@ -404,18 +440,23 @@ const styles = StyleSheet.create({
     color: "#172B2A",
     fontSize: 14,
     fontWeight: "800",
-    marginTop: 5,
+    marginTop: 4,
+  },
+  serviceDesc: {
+    color: "#7C858A",
+    fontSize: 11,
+    marginTop: 3,
   },
   serviceMeta: {
     color: "#89928F",
     fontSize: 11,
-    marginTop: 6,
+    marginTop: 5,
   },
   servicePrice: {
     color: "#172B2A",
     fontSize: 14,
     fontWeight: "800",
-    marginTop: 6,
+    marginTop: 5,
   },
   arrow: {
     fontSize: 25,

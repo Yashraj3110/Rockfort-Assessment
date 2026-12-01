@@ -8,8 +8,8 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { router } from "expo-router";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import api from "@/services/api";
+import { saveAuthSession } from "@/services/session";
 
 export default function LoginScreen() {
   const [phone, setPhone] = useState("");
@@ -17,24 +17,30 @@ export default function LoginScreen() {
   const [otpSent, setOtpSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
 
-  // Convert a 10-digit Indian number into E.164 format.
+  // Convert phone input into clean E.164 format (10-digit Indian numbers default to +91).
   const getFormattedPhone = () => {
-    const number = phone.replace(/\D/g, "");
-    return number.length === 10 ? `+91${number}` : phone.trim();
+    const trimmed = phone.trim().replace(/[\s()-]/g, "");
+    const digits = trimmed.replace(/\D/g, "");
+    if (digits.length === 10) return `+91${digits}`;
+    if (trimmed.startsWith("+")) return `+${digits}`;
+    return digits ? `+${digits}` : "";
   };
 
-  // Request OTP from Laravel.
+  // Request OTP from Laravel (development uses fixed OTP 123456).
   const sendOtp = async () => {
     const formattedPhone = getFormattedPhone();
 
     if (!/^\+[1-9]\d{7,14}$/.test(formattedPhone)) {
+      setIsError(true);
       setMessage("Enter a valid phone number with country code.");
       return;
     }
 
     try {
       setLoading(true);
+      setIsError(false);
       setMessage("");
 
       const response = await api.post("/send-otp", {
@@ -43,8 +49,15 @@ export default function LoginScreen() {
 
       setPhone(formattedPhone);
       setOtpSent(true);
-      setMessage(response.data.message || "OTP sent successfully.");
+
+      const devOtp = response.data?.development_otp;
+      setMessage(
+        devOtp
+          ? `${response.data?.message || "OTP sent."} (OTP: ${devOtp})`
+          : response.data?.message || "OTP sent successfully.",
+      );
     } catch (error: any) {
+      setIsError(true);
       setMessage(
         error.response?.data?.message ||
           "Unable to send OTP. Please try again.",
@@ -56,28 +69,33 @@ export default function LoginScreen() {
 
   // Verify OTP and save the Sanctum token.
   const verifyOtp = async () => {
-    if (!/^\d{6}$/.test(otp)) {
+    if (!/^\d{6}$/.test(otp.trim())) {
+      setIsError(true);
       setMessage("Enter the 6-digit OTP.");
       return;
     }
 
     try {
       setLoading(true);
+      setIsError(false);
       setMessage("");
 
       const response = await api.post("/verify-otp", {
         phone: getFormattedPhone(),
-        otp,
+        otp: otp.trim(),
       });
 
-      await AsyncStorage.setItem("homeease_token", response.data.token);
-      await AsyncStorage.setItem(
-        "homeease_customer",
-        JSON.stringify(response.data.customer),
-      );
+      const token = response.data?.token;
+      if (!token) {
+        setIsError(true);
+        setMessage("Login failed: authentication token was not returned.");
+        return;
+      }
 
+      await saveAuthSession(token, response.data?.customer);
       router.replace("/(tabs)");
     } catch (error: any) {
+      setIsError(true);
       setMessage(error.response?.data?.message || "OTP verification failed.");
     } finally {
       setLoading(false);
@@ -96,6 +114,7 @@ export default function LoginScreen() {
       <TextInput
         style={styles.input}
         placeholder="+919876543210"
+        placeholderTextColor="#929B98"
         keyboardType="phone-pad"
         value={phone}
         onChangeText={setPhone}
@@ -107,7 +126,8 @@ export default function LoginScreen() {
           <Text style={styles.label}>Enter OTP</Text>
           <TextInput
             style={styles.input}
-            placeholder="6-digit OTP"
+            placeholder="6-digit OTP (e.g. 123456)"
+            placeholderTextColor="#929B98"
             keyboardType="number-pad"
             maxLength={6}
             value={otp}
@@ -116,7 +136,11 @@ export default function LoginScreen() {
         </>
       )}
 
-      {!!message && <Text style={styles.message}>{message}</Text>}
+      {!!message && (
+        <Text style={[styles.message, isError && styles.errorMessage]}>
+          {message}
+        </Text>
+      )}
 
       <TouchableOpacity
         style={styles.button}
@@ -137,6 +161,7 @@ export default function LoginScreen() {
           onPress={() => {
             setOtpSent(false);
             setOtp("");
+            setIsError(false);
             setMessage("");
           }}
         >
@@ -205,6 +230,9 @@ const styles = StyleSheet.create({
     color: "#087F75",
     marginTop: 14,
     fontSize: 13,
+  },
+  errorMessage: {
+    color: "#B42318",
   },
   changeNumber: {
     textAlign: "center",

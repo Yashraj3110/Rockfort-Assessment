@@ -5,8 +5,9 @@ use App\Http\Controllers\Api\HomeEase\AuthController;
 use App\Http\Controllers\Api\HomeEase\ServiceCatalogueController;
 use App\Http\Controllers\Api\HomeEase\CustomerAddressController;
 use App\Http\Controllers\Api\HomeEase\BookingController;
+use App\Http\Middleware\UseHomeEaseSanctum;
 
-Route::prefix('homeease')->group(function () {
+Route::prefix('homeease')->middleware(UseHomeEaseSanctum::class)->group(function () {
 
     Route::post('/send-otp', [AuthController::class, 'sendOtp'])
         ->middleware('throttle:3,1');
@@ -23,8 +24,10 @@ Route::prefix('homeease')->group(function () {
 
     Route::get('/services/{id}', [ServiceCatalogueController::class, 'showService']);
 
-    // Customer address management
+    // Customer address & booking management
     Route::middleware('auth:sanctum')->group(function () {
+        Route::post('/logout', [AuthController::class, 'logout']);
+        Route::get('/me', [AuthController::class, 'me']);
 
         Route::prefix('addresses')->group(function () {
             Route::get('/', [CustomerAddressController::class, 'index']);
@@ -34,7 +37,10 @@ Route::prefix('homeease')->group(function () {
             Route::delete('/{id}', [CustomerAddressController::class, 'destroy']);
         });
 
+        Route::get('/bookings', [BookingController::class, 'index']);
         Route::post('/bookings', [BookingController::class, 'store']);
+        Route::get('/bookings/{id}', [BookingController::class, 'show']);
+        Route::post('/bookings/{id}/cancel', [BookingController::class, 'cancel']);
     });
 
 

@@ -15,6 +15,94 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 class BookingController extends Controller
 {
+    public function index(Request $request)
+    {
+        $request->validate([
+            'status' => ['nullable', 'string', 'in:upcoming,pending,assigned,in_progress,completed,cancelled'],
+        ]);
+
+        $status = $request->input('status');
+
+        $bookings = $request->user()
+            ->bookings()
+            ->with([
+                'items',
+                'professional:id,name,phone,rating',
+                'address.city:id,name,state',
+                'city:id,name,state',
+            ])
+            ->when($status, function ($query, $status) {
+                if ($status === 'upcoming') {
+                    $query->whereIn('status', ['pending', 'assigned', 'in_progress']);
+                } else {
+                    $query->where('status', $status);
+                }
+            })
+            ->orderByDesc('booking_date')
+            ->orderByDesc('start_time')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $bookings,
+        ]);
+    }
+
+    public function show(Request $request, $id)
+    {
+        $booking = $request->user()
+            ->bookings()
+            ->with([
+                'items',
+                'professional:id,name,phone,rating',
+                'address.city:id,name,state',
+                'city:id,name,state',
+            ])
+            ->findOrFail($id);
+
+        return response()->json([
+            'success' => true,
+            'data' => $booking,
+        ]);
+    }
+
+    public function cancel(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'cancellation_reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $booking = DB::connection('homeease')->transaction(function () use ($request, $id, $validated) {
+            $booking = $request->user()
+                ->bookings()
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            if (!in_array($booking->status, ['pending', 'assigned'], true)) {
+                abort(422, 'Only pending or assigned bookings can be cancelled.');
+            }
+
+            $booking->update([
+                'status' => 'cancelled',
+                'cancellation_reason' => trim((string) ($validated['cancellation_reason'] ?? '')) ?: 'Cancelled by customer',
+                'cancelled_at' => now(),
+            ]);
+
+            return $booking->fresh()->load([
+                'items',
+                'professional:id,name,phone,rating',
+                'address.city:id,name,state',
+                'city:id,name,state',
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Booking cancelled successfully.',
+            'data' => $booking,
+        ]);
+    }
+
     public function availableSlots(Request $request)
     {
         $validated = $request->validate([
@@ -214,7 +302,12 @@ class BookingController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Booking created successfully. Complete payment to confirm it.',
-            'booking' => $booking->load(['items', 'professional', 'address']),
+            'booking' => $booking->load([
+                'items',
+                'professional:id,name,phone,rating',
+                'address.city:id,name,state',
+                'city:id,name,state',
+            ]),
         ], 201);
     }
 }

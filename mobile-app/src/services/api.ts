@@ -1,9 +1,9 @@
-
 import axios from "axios";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
+import { clearAuthSession, getStoredToken } from "@/services/session";
 
-export const API_BASE_URL = "http://127.0.0.1:8000/api/homeease";
+export const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL || "http://127.0.0.1:8000/api/homeease";
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -14,32 +14,56 @@ const api = axios.create({
   timeout: 15000,
 });
 
-// Attach saved token to every request.
-api.interceptors.request.use(async (config) => {
-  const token = await AsyncStorage.getItem("homeease_token");
+const AUTH_EXEMPT_PATHS = ["/send-otp", "/verify-otp", "/logout"];
+let isHandlingUnauthorized = false;
 
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+// Attach saved token to every request except OTP endpoints.
+api.interceptors.request.use(async (config) => {
+  const url = config.url || "";
+  const isAuthExempt = AUTH_EXEMPT_PATHS.some((path) => url.includes(path));
+
+  if (!isAuthExempt) {
+    const token = await getStoredToken();
+
+    if (token) {
+      if (typeof config.headers?.set === "function") {
+        config.headers.set("Authorization", `Bearer ${token}`);
+      } else {
+        config.headers = config.headers ?? {};
+        (config.headers as Record<string, string>).Authorization =
+          `Bearer ${token}`;
+      }
+    }
   }
 
   return config;
 });
 
-// Clear authentication when Laravel rejects the token.
+// Clear authentication when Laravel rejects the token on protected routes.
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
-    if (error.response?.status === 401) {
-      await AsyncStorage.multiRemove([
-        "homeease_token",
-        "homeease_customer",
-      ]);
+    const url = error.config?.url || "";
+    const isAuthExempt = AUTH_EXEMPT_PATHS.some((path) => url.includes(path));
 
-      router.replace("/login");
+    if (
+      error.response?.status === 401 &&
+      !isAuthExempt &&
+      !isHandlingUnauthorized
+    ) {
+      isHandlingUnauthorized = true;
+      try {
+        await clearAuthSession();
+        router.replace("/login");
+      } finally {
+        setTimeout(() => {
+          isHandlingUnauthorized = false;
+        }, 1000);
+      }
     }
 
     return Promise.reject(error);
-  }
+  },
 );
 
 export default api;

@@ -1,67 +1,64 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  StyleSheet,
   ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import api from "@/services/api";
-
-type Address = {
-  id: number;
-  name?: string;
-  address?: string;
-  full_address?: string;
-  city_id?: number;
-  city?: {
-    id: number;
-    name?: string;
-  };
-  is_default?: boolean;
-};
-
-type Slot = {
-  professional_id: number;
-  professional_name: string;
-  start_time: string;
-  end_time?: string;
-};
-
-type Professional = {
-  id: number;
-  name?: string;
-  slots?: any[];
-  available_slots?: any[];
-};
+import { AddAddressModal } from "@/components/add-address-modal";
+import {
+  AvailableSlot,
+  BookingRecord,
+  CustomerAddress,
+  ServiceItem,
+  createBooking,
+  extractApiError,
+  extractFieldErrors,
+  fetchAddresses,
+  fetchAvailableSlots,
+  fetchServiceById,
+  formatAddressSummary,
+  formatBookingDate,
+  formatCurrency,
+  formatDuration,
+  formatTime12,
+  getCategoryEmoji,
+} from "@/services/homeease";
 
 export default function BookingScreen() {
   const router = useRouter();
-
-  const { serviceId, quantity } = useLocalSearchParams<{
-    serviceId: string;
-    quantity?: string;
-  }>();
-
+  const { serviceId } = useLocalSearchParams<{ serviceId: string }>();
   const serviceID = Number(serviceId);
-  const serviceQuantity = Math.max(1, Number(quantity) || 1);
 
-  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [service, setService] = useState<ServiceItem | null>(null);
+  const [loadingService, setLoadingService] = useState(true);
+
+  const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
   const [selectedAddress, setSelectedAddress] = useState<number | null>(null);
+  const [addressModalVisible, setAddressModalVisible] = useState(false);
 
   const [dates, setDates] = useState<Date[]>([]);
   const [selectedDate, setSelectedDate] = useState("");
 
-  const [slots, setSlots] = useState<Slot[]>([]);
-  const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
+  const [slots, setSlots] = useState<AvailableSlot[]>([]);
+  const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
+  const [customerNotes, setCustomerNotes] = useState("");
 
   const [loadingAddresses, setLoadingAddresses] = useState(true);
   const [loadingSlots, setLoadingSlots] = useState(false);
+  const [slotsError, setSlotsError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const [confirmedBooking, setConfirmedBooking] =
+    useState<BookingRecord | null>(null);
+  const [confirmationMessage, setConfirmationMessage] = useState("");
 
   // Generate the next seven available booking dates.
   useEffect(() => {
@@ -75,49 +72,73 @@ export default function BookingScreen() {
     setSelectedDate(formatDate(nextDates[0]));
   }, []);
 
-  // Load saved customer addresses.
+  // Load selected service details.
   useEffect(() => {
-    const loadAddresses = async () => {
+    if (!serviceID) {
+      setLoadingService(false);
+      setError("No service selected.");
+      return;
+    }
+
+    let active = true;
+    const loadService = async () => {
       try {
-        const response = await api.get("/addresses");
-        const payload = response.data;
-
-        const list = Array.isArray(payload)
-          ? payload
-          : (payload.data ?? payload.addresses ?? []);
-
-        setAddresses(list);
-
-        const defaultAddress = list.find((item: Address) => item.is_default);
-
-        if (defaultAddress) {
-          setSelectedAddress(defaultAddress.id);
-        } else if (list.length > 0) {
-          setSelectedAddress(list[0].id);
-        }
+        setLoadingService(true);
+        const data = await fetchServiceById(serviceID);
+        if (active) setService(data);
       } catch (err: any) {
-        setError(
-          err.response?.data?.message ||
-            "Unable to load addresses. Please check your login.",
-        );
+        if (active) {
+          setError(
+            extractApiError(err, "Unable to load selected service details."),
+          );
+        }
       } finally {
-        setLoadingAddresses(false);
+        if (active) setLoadingService(false);
       }
     };
 
-    loadAddresses();
+    loadService();
+    return () => {
+      active = false;
+    };
+  }, [serviceID]);
+
+  // Load saved customer addresses.
+  const loadAddresses = useCallback(async () => {
+    try {
+      setLoadingAddresses(true);
+      const list = await fetchAddresses();
+      setAddresses(list);
+
+      setSelectedAddress((prev) => {
+        if (prev && list.some((a) => a.id === prev)) return prev;
+        const def = list.find((item) => item.is_default);
+        return def?.id ?? list[0]?.id ?? null;
+      });
+    } catch (err: any) {
+      setError(
+        extractApiError(err, "Unable to load saved addresses. Please check login."),
+      );
+    } finally {
+      setLoadingAddresses(false);
+    }
   }, []);
 
+  useEffect(() => {
+    loadAddresses();
+  }, [loadAddresses]);
+
   const selectedAddressData = useMemo(
-    () => addresses.find((item) => item.id === selectedAddress),
+    () => addresses.find((item) => item.id === selectedAddress) ?? null,
     [addresses, selectedAddress],
   );
 
-  // Load slots whenever the selected date or address changes.
-  useEffect(() => {
+  // Load available slots whenever date or address changes.
+  const loadSlots = useCallback(async () => {
     if (!selectedDate || !serviceID || !selectedAddressData) return;
 
-    const cityId = selectedAddressData.city_id ?? selectedAddressData.city?.id;
+    const cityId =
+      selectedAddressData.city_id ?? selectedAddressData.city?.id;
 
     if (!cityId) {
       setSlots([]);
@@ -125,101 +146,209 @@ export default function BookingScreen() {
       return;
     }
 
-    const loadSlots = async () => {
-      setLoadingSlots(true);
-      setSelectedSlot(null);
-      setError("");
+    setLoadingSlots(true);
+    setSelectedSlot(null);
+    setSlotsError("");
 
-      try {
-        const response = await api.get("/available-slots", {
-          params: {
-            service_id: serviceID,
-            city_id: cityId,
-            date: selectedDate,
-          },
-        });
-
-        const payload = response.data;
-        const professionals: Professional[] = Array.isArray(payload)
-          ? payload
-          : (payload.professionals ?? payload.data ?? []);
-
-        // Convert each professional's slots into selectable time slots.
-        const formattedSlots: Slot[] = [];
-
-        professionals.forEach((professional: any) => {
-          const professionalSlots =
-            professional.slots ?? professional.available_slots ?? [];
-
-          professionalSlots.forEach((slot: any) => {
-            formattedSlots.push({
-              professional_id: slot.professional_id ?? professional.id,
-              professional_name: professional.name ?? "Service Professional",
-              start_time: slot.start_time ?? slot.time,
-              end_time: slot.end_time,
-            });
-          });
-        });
-
-        setSlots(formattedSlots);
-      } catch (err: any) {
-        setSlots([]);
-        setError(
-          err.response?.data?.message || "Unable to load available time slots.",
-        );
-      } finally {
-        setLoadingSlots(false);
-      }
-    };
-
-    loadSlots();
+    try {
+      const result = await fetchAvailableSlots({
+        service_id: serviceID,
+        city_id: cityId,
+        date: selectedDate,
+      });
+      setSlots(result.slots);
+    } catch (err: any) {
+      setSlots([]);
+      setSlotsError(
+        extractApiError(err, "Unable to load available time slots."),
+      );
+    } finally {
+      setLoadingSlots(false);
+    }
   }, [selectedDate, selectedAddressData, serviceID]);
 
-  const handleBooking = async () => {
-    if (!selectedAddress) {
-      setError("Please select a service address.");
-      return;
-    }
+  useEffect(() => {
+    loadSlots();
+  }, [loadSlots]);
 
-    if (!selectedSlot) {
-      setError("Please select an available time slot.");
+  const handleBooking = async () => {
+    const localErrors: Record<string, string> = {};
+    if (!serviceID) localErrors.service_ids = "Invalid service selected.";
+    if (!selectedAddress)
+      localErrors.address_id = "Please select or add a service address.";
+    if (!selectedDate) localErrors.booking_date = "Please select a booking date.";
+    if (!selectedSlot)
+      localErrors.start_time = "Please select an available time slot.";
+
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
+      setError(Object.values(localErrors)[0]);
       return;
     }
 
     setSubmitting(true);
     setError("");
+    setFieldErrors({});
 
     try {
-      await api.post("/bookings", {
-        professional_id: selectedSlot.professional_id,
-        address_id: selectedAddress,
+      const result = await createBooking({
+        professional_id: selectedSlot!.professional_id,
+        address_id: selectedAddress!,
         booking_date: selectedDate,
-        start_time: selectedSlot.start_time,
-        service_ids: Array(serviceQuantity).fill(serviceID),
+        start_time: selectedSlot!.start_time,
+        service_ids: [serviceID],
+        ...(customerNotes.trim()
+          ? { customer_notes: customerNotes.trim() }
+          : {}),
       });
 
-      router.replace("/(tabs)/bookings");
+      setConfirmationMessage(result.message);
+      setConfirmedBooking(result.booking);
     } catch (err: any) {
-      setError(
-        err.response?.data?.message ||
-          "Booking could not be completed. Please try again.",
+      const apiFields = extractFieldErrors(err);
+      setFieldErrors(apiFields);
+      const message = extractApiError(
+        err,
+        "Booking could not be completed. Please try again.",
       );
+      setError(message);
+
+      // Refresh slots automatically when slot conflict (409) occurs.
+      if (err?.response?.status === 409) {
+        loadSlots();
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
+  if (confirmedBooking) {
+    return (
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <ScrollView contentContainerStyle={styles.confirmContent}>
+          <View style={styles.successCircle}>
+            <Text style={styles.successCheck}>✓</Text>
+          </View>
+
+          <Text style={styles.confirmHeading}>Booking Created!</Text>
+          <Text style={styles.confirmSubtext}>{confirmationMessage}</Text>
+
+          <View style={styles.confirmCard}>
+            <View style={styles.refRow}>
+              <Text style={styles.refLabel}>Booking Reference</Text>
+              <Text style={styles.refValue}>
+                {confirmedBooking.booking_reference}
+              </Text>
+            </View>
+
+            <View style={styles.badgeRow}>
+              <View style={styles.statusBadge}>
+                <Text style={styles.statusBadgeText}>
+                  Status: {confirmedBooking.status.replace("_", " ").toUpperCase()}
+                </Text>
+              </View>
+              <View style={styles.paymentBadge}>
+                <Text style={styles.paymentBadgeText}>
+                  Payment: {confirmedBooking.payment_status.toUpperCase()}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <Text style={styles.detailGroupLabel}>Service</Text>
+            {(confirmedBooking.items ?? []).map((item) => (
+              <View key={item.id} style={styles.detailLine}>
+                <Text style={styles.detailTitle}>{item.service_name}</Text>
+                <Text style={styles.detailPrice}>
+                  {formatCurrency(item.total_price)}
+                </Text>
+              </View>
+            ))}
+
+            <View style={styles.divider} />
+
+            <View style={styles.infoPair}>
+              <Text style={styles.infoLabel}>Date & Time</Text>
+              <Text style={styles.infoValue}>
+                {formatBookingDate(confirmedBooking.booking_date)} ·{" "}
+                {formatTime12(confirmedBooking.start_time)} -{" "}
+                {formatTime12(confirmedBooking.end_time)}
+              </Text>
+            </View>
+
+            {confirmedBooking.professional?.name && (
+              <View style={styles.infoPair}>
+                <Text style={styles.infoLabel}>Assigned Professional</Text>
+                <Text style={styles.infoValue}>
+                  {confirmedBooking.professional.name}
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.infoPair}>
+              <Text style={styles.infoLabel}>Service Address</Text>
+              <Text style={styles.infoValue}>
+                {confirmedBooking.address?.label
+                  ? `${confirmedBooking.address.label} — `
+                  : ""}
+                {formatAddressSummary(confirmedBooking.address)}
+              </Text>
+            </View>
+
+            {!!confirmedBooking.customer_notes && (
+              <View style={styles.infoPair}>
+                <Text style={styles.infoLabel}>Your Notes</Text>
+                <Text style={styles.infoValue}>
+                  {confirmedBooking.customer_notes}
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.divider} />
+
+            <View style={styles.detailLine}>
+              <Text style={styles.totalLabel}>Total Amount</Text>
+              <Text style={styles.totalAmount}>
+                {formatCurrency(confirmedBooking.total_amount)}
+              </Text>
+            </View>
+          </View>
+
+          <Pressable
+            style={styles.primaryCta}
+            onPress={() => router.replace("/(tabs)/bookings")}
+          >
+            <Text style={styles.primaryCtaText}>View My Bookings</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.secondaryCta}
+            onPress={() => router.replace("/(tabs)")}
+          >
+            <Text style={styles.secondaryCtaText}>Back to Home</Text>
+          </Pressable>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
+        <Pressable
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/services")
+          }
+          style={styles.backButton}
+        >
           <Text style={styles.backText}>‹</Text>
         </Pressable>
 
         <View>
           <Text style={styles.headerTitle}>Book Your Service</Text>
           <Text style={styles.headerSubtitle}>
-            Select your preferred date and time
+            Select your address, date, and time slot
           </Text>
         </View>
       </View>
@@ -231,62 +360,106 @@ export default function BookingScreen() {
         {/* Selected service */}
         <View style={styles.serviceCard}>
           <View style={styles.serviceIcon}>
-            <Text style={styles.serviceEmoji}>🏠</Text>
+            <Text style={styles.serviceEmoji}>
+              {getCategoryEmoji(
+                service?.category?.name,
+                service?.category?.icon,
+              )}
+            </Text>
           </View>
 
-          <View style={{ flex: 1 }}>
-            <Text style={styles.serviceTitle}>Selected Service</Text>
-            <Text style={styles.serviceSubtitle}>
-              Service #{serviceID || "Not selected"}
-            </Text>
-            <Text style={styles.quantityText}>Quantity: {serviceQuantity}</Text>
-          </View>
+          {loadingService ? (
+            <ActivityIndicator color="#087F75" />
+          ) : (
+            <View style={{ flex: 1 }}>
+              <Text style={styles.serviceCategory}>
+                {service?.category?.name || "Service"}
+              </Text>
+              <Text style={styles.serviceTitle}>
+                {service?.name || `Service #${serviceID || ""}`}
+              </Text>
+              <Text style={styles.quantityText}>
+                {service
+                  ? `${formatDuration(service.duration_minutes)} · ${formatCurrency(service.price)}`
+                  : "Loading details..."}
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Address selection */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>1. Service Address</Text>
-          <Text style={styles.sectionSubtitle}>
-            Where should our professional visit?
-          </Text>
+          <View style={styles.sectionRow}>
+            <View>
+              <Text style={styles.sectionTitle}>1. Service Address</Text>
+              <Text style={styles.sectionSubtitle}>
+                Where should our professional visit?
+              </Text>
+            </View>
+
+            <Pressable
+              style={styles.addAddrBtn}
+              onPress={() => setAddressModalVisible(true)}
+            >
+              <Text style={styles.addAddrBtnText}>+ Add New</Text>
+            </Pressable>
+          </View>
 
           {loadingAddresses ? (
-            <ActivityIndicator color="#087F75" />
+            <ActivityIndicator color="#087F75" style={{ marginVertical: 12 }} />
           ) : addresses.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>No saved addresses found.</Text>
               <Text style={styles.helperText}>
-                Add an address to your account before booking.
+                Add a service address to view available time slots.
               </Text>
+              <Pressable
+                style={styles.inlineAddBtn}
+                onPress={() => setAddressModalVisible(true)}
+              >
+                <Text style={styles.inlineAddBtnText}>+ Add Address</Text>
+              </Pressable>
             </View>
           ) : (
-            addresses.map((address) => (
-              <Pressable
-                key={address.id}
-                onPress={() => setSelectedAddress(address.id)}
-                style={[
-                  styles.addressCard,
-                  selectedAddress === address.id && styles.selectedCard,
-                ]}
-              >
-                <View style={styles.addressIcon}>
-                  <Text>📍</Text>
-                </View>
+            addresses.map((address) => {
+              const active = selectedAddress === address.id;
+              return (
+                <Pressable
+                  key={address.id}
+                  onPress={() => {
+                    setSelectedAddress(address.id);
+                    setFieldErrors((prev) => ({ ...prev, address_id: "" }));
+                  }}
+                  style={[styles.addressCard, active && styles.selectedCard]}
+                >
+                  <View style={styles.addressIcon}>
+                    <Text>📍</Text>
+                  </View>
 
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.addressName}>
-                    {address.name || "Saved Address"}
-                  </Text>
-                  <Text style={styles.addressText}>
-                    {address.full_address || address.address}
-                  </Text>
-                </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.addressTitleRow}>
+                      <Text style={styles.addressName}>{address.label}</Text>
+                      {address.is_default && (
+                        <View style={styles.defaultBadge}>
+                          <Text style={styles.defaultBadgeText}>Default</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={styles.addressText}>
+                      {formatAddressSummary(address)}
+                    </Text>
+                    <Text style={styles.addressContact}>
+                      {address.contact_name} · {address.contact_phone}
+                    </Text>
+                  </View>
 
-                <Text style={styles.radio}>
-                  {selectedAddress === address.id ? "●" : "○"}
-                </Text>
-              </Pressable>
-            ))
+                  <Text style={styles.radio}>{active ? "●" : "○"}</Text>
+                </Pressable>
+              );
+            })
+          )}
+          {!!fieldErrors.address_id && (
+            <Text style={styles.fieldError}>{fieldErrors.address_id}</Text>
           )}
         </View>
 
@@ -309,34 +482,34 @@ export default function BookingScreen() {
               return (
                 <Pressable
                   key={value}
-                  onPress={() => setSelectedDate(value)}
+                  onPress={() => {
+                    setSelectedDate(value);
+                    setFieldErrors((prev) => ({ ...prev, booking_date: "" }));
+                  }}
                   style={[styles.dateCard, active && styles.activeDate]}
                 >
                   <Text
                     style={[styles.dayText, active && styles.activeDateText]}
                   >
-                    {date.toLocaleDateString("en-IN", {
-                      weekday: "short",
-                    })}
+                    {date.toLocaleDateString("en-IN", { weekday: "short" })}
                   </Text>
-
                   <Text
                     style={[styles.dateNumber, active && styles.activeDateText]}
                   >
                     {date.getDate()}
                   </Text>
-
                   <Text
                     style={[styles.monthText, active && styles.activeDateText]}
                   >
-                    {date.toLocaleDateString("en-IN", {
-                      month: "short",
-                    })}
+                    {date.toLocaleDateString("en-IN", { month: "short" })}
                   </Text>
                 </Pressable>
               );
             })}
           </ScrollView>
+          {!!fieldErrors.booking_date && (
+            <Text style={styles.fieldError}>{fieldErrors.booking_date}</Text>
+          )}
         </View>
 
         {/* Time slot selection */}
@@ -345,17 +518,31 @@ export default function BookingScreen() {
           <Text style={styles.sectionSubtitle}>Select a convenient time</Text>
 
           {!selectedAddressData ? (
-            <Text style={styles.helperText}>
-              Select an address to view available slots.
-            </Text>
+            <View style={styles.emptyCard}>
+              <Text style={styles.helperText}>
+                Select or add an address to view available slots.
+              </Text>
+            </View>
           ) : loadingSlots ? (
-            <ActivityIndicator color="#087F75" />
+            <View style={styles.emptyCard}>
+              <ActivityIndicator color="#087F75" />
+              <Text style={styles.helperText}>Checking slot availability...</Text>
+            </View>
+          ) : slotsError ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.errorText}>{slotsError}</Text>
+              <Pressable style={styles.inlineAddBtn} onPress={loadSlots}>
+                <Text style={styles.inlineAddBtnText}>Retry Slots</Text>
+              </Pressable>
+            </View>
           ) : slots.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>
                 No available slots for this date.
               </Text>
-              <Text style={styles.helperText}>Please try another date.</Text>
+              <Text style={styles.helperText}>
+                Professionals are available Mon–Sat, 9 AM–6 PM. Try another date.
+              </Text>
             </View>
           ) : (
             <View style={styles.slotGrid}>
@@ -367,19 +554,35 @@ export default function BookingScreen() {
                 return (
                   <Pressable
                     key={`${slot.professional_id}-${slot.start_time}-${index}`}
-                    onPress={() => setSelectedSlot(slot)}
+                    onPress={() => {
+                      setSelectedSlot(slot);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        start_time: "",
+                        professional_id: "",
+                      }));
+                    }}
                     style={[styles.slotCard, active && styles.activeSlot]}
                   >
                     <Text
                       style={[styles.slotTime, active && styles.activeDateText]}
                     >
-                      {slot.start_time}
+                      {formatTime12(slot.start_time)}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.slotEndTime,
+                        active && styles.activeDateText,
+                      ]}
+                    >
+                      Ends {formatTime12(slot.end_time)}
                     </Text>
                     <Text
                       style={[
                         styles.slotProfessional,
                         active && styles.activeDateText,
                       ]}
+                      numberOfLines={1}
                     >
                       {slot.professional_name}
                     </Text>
@@ -387,6 +590,30 @@ export default function BookingScreen() {
                 );
               })}
             </View>
+          )}
+          {!!fieldErrors.start_time && (
+            <Text style={styles.fieldError}>{fieldErrors.start_time}</Text>
+          )}
+        </View>
+
+        {/* Customer notes */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>4. Special Instructions (Optional)</Text>
+          <Text style={styles.sectionSubtitle}>
+            Share entry instructions or service notes
+          </Text>
+
+          <TextInput
+            style={styles.notesInput}
+            placeholder="e.g., Call on arrival, gate code #1234..."
+            placeholderTextColor="#929B98"
+            multiline
+            maxLength={1000}
+            value={customerNotes}
+            onChangeText={setCustomerNotes}
+          />
+          {!!fieldErrors.customer_notes && (
+            <Text style={styles.fieldError}>{fieldErrors.customer_notes}</Text>
           )}
         </View>
 
@@ -400,16 +627,19 @@ export default function BookingScreen() {
       {/* Booking action */}
       <View style={styles.bottomBar}>
         <View>
-          <Text style={styles.bottomLabel}>Service quantity</Text>
-          <Text style={styles.bottomValue}>{serviceQuantity}</Text>
+          <Text style={styles.bottomLabel}>Total amount</Text>
+          <Text style={styles.bottomValue}>
+            {service ? formatCurrency(service.price) : "—"}
+          </Text>
         </View>
 
         <Pressable
           onPress={handleBooking}
-          disabled={submitting || loadingSlots || !selectedSlot}
+          disabled={submitting || loadingSlots || !selectedSlot || !selectedAddress}
           style={[
             styles.confirmButton,
-            (submitting || !selectedSlot) && styles.disabledButton,
+            (submitting || !selectedSlot || !selectedAddress) &&
+              styles.disabledButton,
           ]}
         >
           {submitting ? (
@@ -419,11 +649,21 @@ export default function BookingScreen() {
           )}
         </Pressable>
       </View>
+
+      <AddAddressModal
+        visible={addressModalVisible}
+        onClose={() => setAddressModalVisible(false)}
+        onCreated={(newAddr) => {
+          setAddressModalVisible(false);
+          setAddresses((prev) => [newAddr, ...prev]);
+          setSelectedAddress(newAddr.id);
+          setFieldErrors((prev) => ({ ...prev, address_id: "" }));
+        }}
+      />
     </SafeAreaView>
   );
 }
 
-// Format dates using the local calendar date.
 function formatDate(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -470,16 +710,32 @@ const styles = StyleSheet.create({
     marginRight: 13,
   },
   serviceEmoji: { fontSize: 27 },
-  serviceTitle: { fontSize: 14, fontWeight: "800", color: "#172B2A" },
-  serviceSubtitle: { fontSize: 12, color: "#087F75", marginTop: 4 },
-  quantityText: { fontSize: 11, color: "#89928F", marginTop: 4 },
-  section: { marginTop: 27 },
+  serviceCategory: { fontSize: 10, fontWeight: "700", color: "#087F75" },
+  serviceTitle: { fontSize: 15, fontWeight: "800", color: "#172B2A", marginTop: 2 },
+  quantityText: { fontSize: 12, color: "#45534F", marginTop: 4, fontWeight: "600" },
+  section: { marginTop: 25 },
+  sectionRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+  },
   sectionTitle: { fontSize: 17, fontWeight: "800", color: "#172B2A" },
   sectionSubtitle: {
     fontSize: 12,
     color: "#89928F",
     marginTop: 5,
     marginBottom: 13,
+  },
+  addAddrBtn: {
+    backgroundColor: "#E5F5F2",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  addAddrBtnText: {
+    color: "#087F75",
+    fontSize: 12,
+    fontWeight: "700",
   },
   addressCard: {
     flexDirection: "row",
@@ -501,8 +757,21 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginRight: 11,
   },
+  addressTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   addressName: { fontSize: 13, fontWeight: "800", color: "#172B2A" },
-  addressText: { fontSize: 11, color: "#89928F", marginTop: 5 },
+  defaultBadge: {
+    backgroundColor: "#E5F5F2",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  defaultBadgeText: { color: "#087F75", fontSize: 10, fontWeight: "700" },
+  addressText: { fontSize: 12, color: "#45534F", marginTop: 4, lineHeight: 17 },
+  addressContact: { fontSize: 11, color: "#89928F", marginTop: 4 },
   radio: { color: "#087F75", fontSize: 20, marginLeft: 8 },
   dateList: { gap: 10, paddingVertical: 3 },
   dateCard: {
@@ -535,15 +804,41 @@ const styles = StyleSheet.create({
   },
   activeSlot: { backgroundColor: "#087F75", borderColor: "#087F75" },
   slotTime: { color: "#172B2A", fontWeight: "800", fontSize: 13 },
-  slotProfessional: { color: "#89928F", fontSize: 10, marginTop: 5 },
+  slotEndTime: { color: "#66716D", fontSize: 10, marginTop: 2 },
+  slotProfessional: { color: "#89928F", fontSize: 11, marginTop: 6, fontWeight: "600" },
+  notesInput: {
+    minHeight: 80,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#EEF0EF",
+    padding: 14,
+    fontSize: 13,
+    color: "#172B2A",
+    textAlignVertical: "top",
+  },
   emptyCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 13,
-    padding: 17,
+    padding: 18,
     alignItems: "center",
   },
   emptyText: { color: "#59645F", fontWeight: "700", fontSize: 13 },
-  helperText: { color: "#89928F", fontSize: 11, marginTop: 6 },
+  helperText: {
+    color: "#89928F",
+    fontSize: 11,
+    marginTop: 6,
+    textAlign: "center",
+  },
+  inlineAddBtn: {
+    backgroundColor: "#087F75",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    marginTop: 12,
+  },
+  inlineAddBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  fieldError: { color: "#B42318", fontSize: 11, marginTop: 6 },
   errorBox: {
     backgroundColor: "#FCECEC",
     borderRadius: 10,
@@ -576,4 +871,116 @@ const styles = StyleSheet.create({
   },
   disabledButton: { opacity: 0.5 },
   confirmText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
+  confirmContent: {
+    padding: 24,
+    paddingTop: 36,
+    alignItems: "center",
+  },
+  successCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "#E5F5F2",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  successCheck: {
+    fontSize: 34,
+    color: "#087F75",
+    fontWeight: "800",
+  },
+  confirmHeading: {
+    fontSize: 24,
+    fontWeight: "800",
+    color: "#172B2A",
+    marginTop: 16,
+  },
+  confirmSubtext: {
+    fontSize: 13,
+    color: "#59645F",
+    textAlign: "center",
+    marginTop: 8,
+    lineHeight: 19,
+  },
+  confirmCard: {
+    width: "100%",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    padding: 18,
+    marginTop: 24,
+    borderWidth: 1,
+    borderColor: "#EEF0EF",
+  },
+  refRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  refLabel: { fontSize: 12, color: "#89928F" },
+  refValue: { fontSize: 14, fontWeight: "800", color: "#087F75" },
+  badgeRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 12,
+  },
+  statusBadge: {
+    backgroundColor: "#EAF5F2",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  statusBadgeText: { fontSize: 10, fontWeight: "700", color: "#087F75" },
+  paymentBadge: {
+    backgroundColor: "#FFF5DF",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  paymentBadgeText: { fontSize: 10, fontWeight: "700", color: "#B26A00" },
+  divider: { height: 1, backgroundColor: "#EEF0EF", marginVertical: 14 },
+  detailGroupLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#89928F",
+    marginBottom: 8,
+  },
+  detailLine: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  detailTitle: { fontSize: 14, fontWeight: "700", color: "#172B2A" },
+  detailPrice: { fontSize: 14, fontWeight: "800", color: "#172B2A" },
+  infoPair: { marginBottom: 10 },
+  infoLabel: { fontSize: 11, color: "#89928F" },
+  infoValue: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#172B2A",
+    marginTop: 3,
+    lineHeight: 18,
+  },
+  totalLabel: { fontSize: 14, fontWeight: "800", color: "#172B2A" },
+  totalAmount: { fontSize: 18, fontWeight: "800", color: "#087F75" },
+  primaryCta: {
+    width: "100%",
+    backgroundColor: "#087F75",
+    paddingVertical: 16,
+    borderRadius: 13,
+    alignItems: "center",
+    marginTop: 22,
+  },
+  primaryCtaText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
+  secondaryCta: {
+    width: "100%",
+    backgroundColor: "#FFFFFF",
+    paddingVertical: 15,
+    borderRadius: 13,
+    alignItems: "center",
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: "#DCE4E1",
+  },
+  secondaryCtaText: { color: "#172B2A", fontWeight: "700", fontSize: 14 },
 });

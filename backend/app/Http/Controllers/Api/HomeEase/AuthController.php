@@ -129,4 +129,25 @@ class AuthController extends Controller
             'customer' => $customer,
         ]);
     }
+
+    public function me(Request $request)
+    {
+        return response()->json([
+            'success' => true,
+            'customer' => $request->user(),
+        ]);
+    }
+
+    public function logout(Request $request)
+    {
+        $token = $request->user()?->currentAccessToken();
+        if ($token && method_exists($token, 'delete')) {
+            $token->delete();
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Logged out successfully.',
+        ]);
+    }
 }

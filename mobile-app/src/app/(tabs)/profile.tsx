@@ -1,6 +1,6 @@
-import { View, Text, StyleSheet, Pressable } from "react-native";
+import { View, Text, StyleSheet, Pressable, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-
+import { logout } from '@/services/auth';
 const options = [
   { icon: "📍", title: "Saved Addresses" },
   { icon: "💳", title: "Payment Methods" },
@@ -13,7 +13,21 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <Text style={styles.title}>My Profile</Text>
-
+      <TouchableOpacity
+        onPress={logout}
+        style={{
+          backgroundColor: "#087F75",
+          padding: 15,
+          borderRadius: 10,
+          marginTop: 20,
+        }}
+      >
+        <Text
+          style={{ color: "#FFFFFF", textAlign: "center", fontWeight: "700" }}
+        >
+          Logout
+        </Text>
+      </TouchableOpacity>
       <View style={styles.userCard}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>👤</Text>

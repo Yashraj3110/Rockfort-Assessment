@@ -6,9 +6,11 @@ import {
   ScrollView,
   Pressable,
   StyleSheet,
+  ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import api from "@/services/api";
 
 const categories = [
   "All",
@@ -21,80 +23,52 @@ const categories = [
   "Carpentry",
 ];
 
-const services = [
-  {
-    id: 1,
-    name: "Full Home Cleaning",
-    category: "Cleaning",
-    price: 1499,
-    duration: "3-4 hours",
-    rating: "4.8",
-    icon: "🧹",
-  },
-  {
-    id: 2,
-    name: "Bathroom Cleaning",
-    category: "Cleaning",
-    price: 499,
-    duration: "1 hour",
-    rating: "4.9",
-    icon: "🚿",
-  },
-  {
-    id: 3,
-    name: "Kitchen Deep Cleaning",
-    category: "Cleaning",
-    price: 899,
-    duration: "2 hours",
-    rating: "4.7",
-    icon: "🍽️",
-  },
-  {
-    id: 4,
-    name: "Tap Repair",
-    category: "Plumbing",
-    price: 299,
-    duration: "45 min",
-    rating: "4.8",
-    icon: "🔧",
-  },
-  {
-    id: 5,
-    name: "Pipe Leakage Repair",
-    category: "Plumbing",
-    price: 499,
-    duration: "1 hour",
-    rating: "4.6",
-    icon: "🚰",
-  },
-  {
-    id: 6,
-    name: "Fan Installation",
-    category: "Electrical",
-    price: 349,
-    duration: "1 hour",
-    rating: "4.7",
-    icon: "💡",
-  },
-  {
-    id: 7,
-    name: "AC Service",
-    category: "Appliance",
-    price: 599,
-    duration: "1-2 hours",
-    rating: "4.7",
-    icon: "❄️",
-  },
-  {
-    id: 8,
-    name: "Wall Painting",
-    category: "Painting",
-    price: 1999,
-    duration: "4 hours",
-    rating: "4.8",
-    icon: "🎨",
-  },
-];
+type Service = {
+  id: number;
+  name: string;
+  category: string;
+  price: number;
+  duration: string;
+  rating: string;
+  icon: string;
+};
+
+// Assign an icon based on the service category.
+const getServiceIcon = (category: string) => {
+  const icons: Record<string, string> = {
+    Cleaning: "🧹",
+    Plumbing: "🔧",
+    Electrical: "💡",
+    Painting: "🎨",
+    Appliance: "❄️",
+    "Pest Control": "🐜",
+    Carpentry: "🪚",
+  };
+
+  return icons[category] || "🏠";
+};
+
+// Convert Laravel service data into the format used by this screen.
+const normalizeService = (item: any): Service => {
+  const category =
+    typeof item.category === "object"
+      ? item.category?.name || "Other"
+      : item.category || item.category_name || "Other";
+
+  const durationMinutes = Number(item.duration_minutes || 0);
+
+  return {
+    id: Number(item.id),
+    name: item.name || item.service_name || item.title || "Unnamed Service",
+    category,
+    price: Number(item.price ?? item.base_price ?? item.amount ?? 0),
+    duration:
+      item.duration ||
+      (durationMinutes ? `${durationMinutes} min` : "Contact for duration"),
+    rating: String(item.rating ?? item.average_rating ?? "New"),
+    icon: item.icon || getServiceIcon(category),
+  };
+};
 
 export default function ServicesScreen() {
   const router = useRouter();
@@ -105,8 +79,50 @@ export default function ServicesScreen() {
       ? params.category
       : "All",
   );
-  const [search, setSearch] = useState("");
 
+  const [search, setSearch] = useState("");
+  const [services, setServices] = useState<Service[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Fetch services from Laravel.
+  const loadServices = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get("/services");
+
+      const payload = response.data;
+
+      const serviceList = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload.services)
+          ? payload.services
+          : Array.isArray(payload.data)
+            ? payload.data
+            : Array.isArray(payload.data?.data)
+              ? payload.data.data
+              : [];
+
+      setServices(serviceList.map(normalizeService));
+    } catch (err: any) {
+      console.error("Services API error:", err.response?.data || err.message);
+
+      setError(
+        err.response?.data?.message ||
+          "Unable to load services. Please try again.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadServices();
+  }, []);
+
+  // Update category when navigating with a category parameter.
   useEffect(() => {
     setSelectedCategory(
       params.category && categories.includes(params.category)
@@ -115,6 +131,7 @@ export default function ServicesScreen() {
     );
   }, [params.category]);
 
+  // Apply category and search filters.
   const filteredServices = useMemo(() => {
     return services.filter((service) => {
       const matchesCategory =
@@ -126,10 +143,11 @@ export default function ServicesScreen() {
 
       return matchesCategory && matchesSearch;
     });
-  }, [selectedCategory, search]);
+  }, [services, selectedCategory, search]);
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
+      {/* Header */}
       <View style={styles.header}>
         <Pressable
           onPress={() =>
@@ -148,8 +166,10 @@ export default function ServicesScreen() {
         </View>
       </View>
 
+      {/* Search */}
       <View style={styles.searchBox}>
         <Text style={styles.searchIcon}>⌕</Text>
+
         <TextInput
           placeholder="Search services..."
           placeholderTextColor="#929B98"
@@ -159,6 +179,7 @@ export default function ServicesScreen() {
         />
       </View>
 
+      {/* Categories */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -186,47 +207,72 @@ export default function ServicesScreen() {
         ))}
       </ScrollView>
 
+      {/* Services List */}
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.serviceList}
       >
-        <Text style={styles.resultText}>
-          {filteredServices.length} services available
-        </Text>
-
-        {filteredServices.map((service) => (
-          <Pressable
-            key={service.id}
-            style={styles.serviceCard}
-            onPress={() => router.push(`/service/${service.id}`)}
-          >
-            <View style={styles.serviceImage}>
-              <Text style={styles.serviceEmoji}>{service.icon}</Text>
-            </View>
-
-            <View style={styles.serviceInfo}>
-              <Text style={styles.serviceCategory}>{service.category}</Text>
-              <Text style={styles.serviceName}>{service.name}</Text>
-              <Text style={styles.serviceMeta}>
-                ⭐ {service.rating} · {service.duration}
-              </Text>
-              <Text style={styles.servicePrice}>
-                ₹{service.price.toLocaleString("en-IN")}
-              </Text>
-            </View>
-
-            <Text style={styles.arrow}>›</Text>
-          </Pressable>
-        ))}
-
-        {filteredServices.length === 0 && (
+        {loading ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>🔍</Text>
-            <Text style={styles.emptyTitle}>No services found</Text>
-            <Text style={styles.emptyText}>
-              Try another search or category.
-            </Text>
+            <ActivityIndicator size="large" color="#087F75" />
+            <Text style={styles.emptyText}>Loading services...</Text>
           </View>
+        ) : error ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>Unable to load services</Text>
+
+            <Text style={styles.emptyText}>{error}</Text>
+
+            <Pressable style={styles.retryButton} onPress={loadServices}>
+              <Text style={styles.retryText}>Try Again</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            <Text style={styles.resultText}>
+              {filteredServices.length} services available
+            </Text>
+
+            {filteredServices.map((service) => (
+              <Pressable
+                key={service.id}
+                style={styles.serviceCard}
+                onPress={() => router.push(`/service/${service.id}`)}
+              >
+                <View style={styles.serviceImage}>
+                  <Text style={styles.serviceEmoji}>{service.icon}</Text>
+                </View>
+
+                <View style={styles.serviceInfo}>
+                  <Text style={styles.serviceCategory}>{service.category}</Text>
+
+                  <Text style={styles.serviceName}>{service.name}</Text>
+
+                  <Text style={styles.serviceMeta}>
+                    ⭐ {service.rating} · {service.duration}
+                  </Text>
+
+                  <Text style={styles.servicePrice}>
+                    ₹{service.price.toLocaleString("en-IN")}
+                  </Text>
+                </View>
+
+                <Text style={styles.arrow}>›</Text>
+              </Pressable>
+            ))}
+
+            {filteredServices.length === 0 && (
+              <View style={styles.empty}>
+                <Text style={styles.emptyIcon}>🔍</Text>
+
+                <Text style={styles.emptyTitle}>No services found</Text>
+
+                <Text style={styles.emptyText}>
+                  Try another search or category.
+                </Text>
+              </View>
+            )}
+          </>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -234,7 +280,10 @@ export default function ServicesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F7F9FA" },
+  container: {
+    flex: 1,
+    backgroundColor: "#F7F9FA",
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -250,9 +299,21 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginRight: 13,
   },
-  backText: { fontSize: 30, color: "#172B2A", marginTop: -4 },
-  title: { fontSize: 21, fontWeight: "800", color: "#172B2A" },
-  subtitle: { fontSize: 12, color: "#89928F", marginTop: 4 },
+  backText: {
+    fontSize: 30,
+    color: "#172B2A",
+    marginTop: -4,
+  },
+  title: {
+    fontSize: 21,
+    fontWeight: "800",
+    color: "#172B2A",
+  },
+  subtitle: {
+    fontSize: 12,
+    color: "#89928F",
+    marginTop: 4,
+  },
   searchBox: {
     height: 52,
     backgroundColor: "#FFFFFF",
@@ -263,20 +324,46 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
-  searchIcon: { fontSize: 25, color: "#89928F" },
-  searchInput: { flex: 1, marginLeft: 10, color: "#172B2A" },
-  categoryScroll: { flexGrow: 0, marginTop: 20, maxHeight: 43 },
-  categoryContent: { paddingHorizontal: 20, gap: 9 },
+  searchIcon: {
+    fontSize: 25,
+    color: "#89928F",
+  },
+  searchInput: {
+    flex: 1,
+    marginLeft: 10,
+    color: "#172B2A",
+  },
+  categoryScroll: {
+    flexGrow: 0,
+    marginTop: 20,
+    maxHeight: 43,
+  },
+  categoryContent: {
+    paddingHorizontal: 20,
+    gap: 9,
+  },
   categoryButton: {
     paddingHorizontal: 16,
     paddingVertical: 10,
     backgroundColor: "#FFFFFF",
     borderRadius: 20,
   },
-  activeCategory: { backgroundColor: "#087F75" },
-  categoryText: { color: "#66716D", fontSize: 12, fontWeight: "600" },
-  activeCategoryText: { color: "#FFFFFF" },
-  serviceList: { padding: 20, paddingBottom: 30 },
+  activeCategory: {
+    backgroundColor: "#087F75",
+  },
+  categoryText: {
+    color: "#66716D",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  activeCategoryText: {
+    color: "#FFFFFF",
+  },
+  serviceList: {
+    padding: 20,
+    paddingBottom: 30,
+    flexGrow: 1,
+  },
   resultText: {
     color: "#89928F",
     fontSize: 12,
@@ -301,30 +388,68 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  serviceEmoji: { fontSize: 35 },
-  serviceInfo: { flex: 1, marginLeft: 13 },
-  serviceCategory: { color: "#087F75", fontSize: 10, fontWeight: "700" },
+  serviceEmoji: {
+    fontSize: 35,
+  },
+  serviceInfo: {
+    flex: 1,
+    marginLeft: 13,
+  },
+  serviceCategory: {
+    color: "#087F75",
+    fontSize: 10,
+    fontWeight: "700",
+  },
   serviceName: {
     color: "#172B2A",
     fontSize: 14,
     fontWeight: "800",
     marginTop: 5,
   },
-  serviceMeta: { color: "#89928F", fontSize: 11, marginTop: 6 },
+  serviceMeta: {
+    color: "#89928F",
+    fontSize: 11,
+    marginTop: 6,
+  },
   servicePrice: {
     color: "#172B2A",
     fontSize: 14,
     fontWeight: "800",
     marginTop: 6,
   },
-  arrow: { fontSize: 25, color: "#89928F", marginHorizontal: 5 },
-  empty: { alignItems: "center", paddingTop: 65 },
-  emptyIcon: { fontSize: 42 },
+  arrow: {
+    fontSize: 25,
+    color: "#89928F",
+    marginHorizontal: 5,
+  },
+  empty: {
+    alignItems: "center",
+    paddingTop: 65,
+  },
+  emptyIcon: {
+    fontSize: 42,
+  },
   emptyTitle: {
     fontSize: 17,
     fontWeight: "800",
     color: "#172B2A",
     marginTop: 14,
   },
-  emptyText: { fontSize: 12, color: "#89928F", marginTop: 7 },
+  emptyText: {
+    fontSize: 12,
+    color: "#89928F",
+    marginTop: 7,
+    textAlign: "center",
+  },
+  retryButton: {
+    backgroundColor: "#087F75",
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 10,
+    marginTop: 18,
+  },
+  retryText: {
+    color: "#FFFFFF",
+    fontWeight: "700",
+  },
 });

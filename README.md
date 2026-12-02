@@ -1,100 +1,54 @@
-# Call Force AI – Super Admin Panel
+# Rockfort Assessment — Call Force AI & HomeEase
 
-A full-stack application for managing organizations, AI voice agents, credit packages, payments, call transactions, and outbound calling campaigns.
+Monorepo containing two full-stack applications sharing a single Laravel backend (`backend/`):
 
-## 1. Technology Stack
+1. **Call Force AI** (`Call Force AI/` + `backend/`) — Multi-tenant AI voice-calling SaaS dashboard (Organizations, AI Agents, Credit Packages, Wallets, Stripe Checkout, Call Transactions, and Outbound Campaigns).
+2. **HomeEase** (`mobile-app/` + `backend/`) — React Native (Expo Router) home-services marketplace with OTP login, Service Catalogue, Saved Addresses, Slot Availability, Auto-Assigned Bookings, Cancellation, and Ratings & Reviews.
 
-**Backend**
+> Full API reference: [API_ENDPOINTS.md](./API_ENDPOINTS.md)
 
-- PHP 8.4
-- Laravel 11+
-- MySQL
-- Laravel Sanctum
-- Spatie Laravel Permission
-- Laravel Queue
-- Stripe
-- Laravel Excel
+---
 
-**Frontend**
+## Prerequisites
 
-- React
-- TypeScript
-- Vite
-- React Router
-- Axios
-- Recharts
+- PHP 8.4+ & Composer
+- MySQL 8.0+
+- Node.js (LTS) & npm
 
-## 2. Prerequisites
+---
 
-Install the following:
+## Setup in Under 10 Commands
 
-| Software   | Version                             |
-| ---------- | ----------------------------------- |
-| PHP        | 8.4                                 |
-| Composer   | Latest stable                       |
-| MySQL      | 8.0+                                |
-| Node.js    | LTS                                 |
-| npm        | Included with Node.js               |
-| Git        | Latest stable                       |
-| Stripe CLI | Optional, for local webhook testing |
-
-## 3. Clone the Project
+Create two MySQL databases (`call_force_ai` and `homeease`), then run:
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
-cd call-force-ai
+# 1. Backend dependencies & environment
+cd backend && composer install && copy .env.example .env && php artisan key:generate
+
+# 2. Configure MySQL in backend/.env (set DB_DATABASE=call_force_ai and HOMEEASE_DB_DATABASE=homeease), then run ALL migrations
+php artisan migrate && php artisan migrate --path=database/migrations/HomeEase
+
+# 3. Seed ALL data for both Call Force AI and HomeEase (run each once)
+php artisan db:seed && php artisan db:seed --class="Database\Seeders\HomeEase\HomeEaseSeeder" && php artisan db:seed --class="Database\Seeders\HomeEase\ProfessionalSeeder"
+
+# 4. Start Laravel API server (Terminal 1) and queue worker for Call Force AI campaigns (Terminal 2)
+php artisan serve
+php artisan queue:work
+
+# 5. Start Call Force AI Web Dashboard (Terminal 3)
+cd "../Call Force AI" && npm install && npm run dev
+
+# 6. Start HomeEase Mobile / Web App (Terminal 4)
+cd ../mobile-app && npm install && npx expo start
 ```
 
-## 4. Backend Setup
+> **macOS / Linux:** Use `cp .env.example .env` instead of `copy .env.example .env`.
+>
+> **Android Emulator API URL:** Override the mobile API base URL if needed with `EXPO_PUBLIC_API_URL=http://10.0.2.2:8000/api/homeease npx expo start`. Default is `http://127.0.0.1:8000/api/homeease`.
 
-Open a terminal in the project root:
-
-```bash
-cd backend
-```
-
-Install PHP dependencies:
-
-```bash
-composer install
-```
-
-Create the environment file:
-
-**Windows:**
-
-```bash
-copy .env.example .env
-```
-
-**macOS/Linux:**
-
-```bash
-cp .env.example .env
-```
-
-Generate the application key:
-
-```bash
-php artisan key:generate
-```
-
-## 5. Database Configuration
-
-Create the MySQL database:
-
-```sql
-CREATE DATABASE call_force_ai
-CHARACTER SET utf8mb4
-COLLATE utf8mb4_unicode_ci;
-```
-
-Configure `backend/.env`:
+### Environment Variables Summary (`backend/.env`)
 
 ```env
-APP_NAME="Call Force AI"
-APP_ENV=local
-APP_DEBUG=true
 APP_URL=http://127.0.0.1:8000
 
 DB_CONNECTION=mysql
@@ -104,379 +58,53 @@ DB_DATABASE=call_force_ai
 DB_USERNAME=root
 DB_PASSWORD=
 
+HOMEEASE_DB_HOST=127.0.0.1
+HOMEEASE_DB_PORT=3306
+HOMEEASE_DB_DATABASE=homeease
+HOMEEASE_DB_USERNAME=root
+HOMEEASE_DB_PASSWORD=
+
 QUEUE_CONNECTION=database
 ```
 
-Replace the database username and password with your local MySQL credentials.
+---
 
-## 6. Configure Stripe
+## Test Logins & Credentials
 
-Add your Stripe test credentials to `backend/.env` using the variable names configured in the application:
+### 1. Call Force AI (`http://localhost:5173`)
 
-```env
-STRIPE_KEY=your_stripe_test_publishable_key
-STRIPE_SECRET=your_stripe_test_secret_key
-STRIPE_WEBHOOK_SECRET=your_stripe_webhook_signing_secret
-```
+Seeded by `DatabaseSeeder` (`backend/database/seeders/DatabaseSeeder.php`):
 
-Never commit real credentials or `.env` files to GitHub.
+| Field | Value |
+| --- | --- |
+| **Email** | `test@example.com` |
+| **Password** | `password` |
 
-## 7. Run Database Migrations
+> **Note on Roles & Permissions:** `DatabaseSeeder` creates `test@example.com` without assigning a Spatie role. To test `role:Super Admin` or `can:*` protected routes (e.g. `/api/admin/*`, `/api/organizations`, `/api/agents`, `/api/campaigns`), assign the `Super Admin` role in `php artisan tinker`:
+>
+> ```php
+> $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
+> \App\Models\User::where('email', 'test@example.com')->first()?->assignRole($role);
+> ```
 
-From the `backend` directory:
+### 2. HomeEase (`http://localhost:8081` or Expo Go)
 
-```bash
-php artisan optimize:clear
-php artisan migrate
-```
+Uses phone + fixed development OTP (`backend/app/Http/Controllers/Api/HomeEase/AuthController.php`):
 
-This creates all application tables, including organizations, AI agents, wallets, packages, transactions, campaigns, campaign contacts, and supporting authentication and permission tables.
+| Field | Value |
+| --- | --- |
+| **Phone** | Any valid E.164 number, e.g. `+919876543210` (or 10-digit Indian number `9876543210`, auto-formatted to `+919876543210`) |
+| **OTP** | `123456` (fixed local development OTP; customer account is auto-created on first verify) |
 
-## 8. Seed the Database
+---
 
-Run the registered seeders:
+## Decisions (What Was Chosen, Skipped, and Why)
 
-```bash
-php artisan db:seed
-```
-
-Or run migrations and seeders together on a fresh database:
-
-```bash
-php artisan migrate:fresh --seed
-```
-
-**Warning:** `migrate:fresh` drops all existing tables and data. Use it only when resetting a development database.
-
-The assessment seed data should include:
-
-| Data              | Minimum |
-| ----------------- | ------: |
-| Organizations     |      50 |
-| AI Agents         |     200 |
-| Call Transactions |  20,000 |
-| Campaigns         |   A few |
-
-### Verify seeded data
-
-Open Laravel Tinker:
-
-```bash
-php artisan tinker
-```
-
-Run these queries individually:
-
-```php
-DB::table('organizations')->count();
-```
-
-```php
-DB::table('ai_agents')->count();
-```
-
-```php
-DB::table('call_transactions')->count();
-```
-
-```php
-DB::table('campaigns')->count();
-```
-
-```php
-DB::table('campaign_contacts')->count();
-```
-
-Exit Tinker:
-
-```php
-exit
-```
-
-Check that the transaction count is at least 20,000. Do not rerun the transaction seeder blindly if the required records already exist.
-
-## 9. Storage and Cache Setup
-
-Create the public storage link:
-
-```bash
-php artisan storage:link
-```
-
-Clear application caches:
-
-```bash
-php artisan optimize:clear
-```
-
-## 10. Start the Laravel Backend
-
-Open Terminal 1 inside `backend`:
-
-```bash
-php artisan serve
-```
-
-Backend URL:
-
-`http://127.0.0.1:8000`
-
-## 11. Start the Queue Worker
-
-Open Terminal 2 inside `backend`:
-
-```bash
-php artisan queue:work
-```
-
-The queue worker processes background campaign jobs.
-
-Keep this terminal running while testing campaign execution.
-
-For development, if you need to restart the worker after code changes:
-
-```bash
-php artisan queue:restart
-```
-
-Then start the worker again:
-
-```bash
-php artisan queue:work
-```
-
-## 12. Frontend Setup
-
-Open Terminal 3 from the project root:
-
-```bash
-cd frontend
-```
-
-Install dependencies:
-
-```bash
-npm install
-```
-
-Create the frontend environment file:
-
-**Windows:**
-
-```bash
-copy .env.example .env
-```
-
-**macOS/Linux:**
-
-```bash
-cp .env.example .env
-```
-
-Configure the API URL using the variable expected by the frontend API service:
-
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000/api
-```
-
-Start the React development server:
-
-```bash
-npm run dev
-```
-
-Open the URL displayed by Vite, usually:
-
-`http://localhost:5173`
-
-## 13. Stripe Webhook Testing
-
-Start the Laravel backend and install/authenticate Stripe CLI.
-
-Forward Stripe events to the actual webhook route registered in Laravel:
-
-```bash
-stripe listen --forward-to http://127.0.0.1:8000/YOUR_STRIPE_WEBHOOK_ROUTE
-```
-
-Copy the webhook signing secret printed by Stripe CLI into `STRIPE_WEBHOOK_SECRET` in `backend/.env`.
-
-Clear configuration cache:
-
-```bash
-php artisan config:clear
-```
-
-Test a payment using Stripe test mode and verify that:
-
-- The payment is verified.
-- The wallet receives the correct credits.
-- Repeated webhook delivery does not credit the wallet twice.
-
-Use `php artisan route:list --path=api` to identify the actual webhook route if needed.
-
-## 14. Run Tests
-
-From `backend`:
-
-```bash
-php artisan test
-```
-
-## 15. Build the Frontend
-
-From `frontend`:
-
-```bash
-npm run build
-```
-
-## 16. Useful Laravel Commands
-
-Run migrations:
-
-```bash
-php artisan migrate
-```
-
-Run seeders:
-
-```bash
-php artisan db:seed
-```
-
-Reset database and seed:
-
-```bash
-php artisan migrate:fresh --seed
-```
-
-List API routes:
-
-```bash
-php artisan route:list --path=api
-```
-
-Clear all optimization caches:
-
-```bash
-php artisan optimize:clear
-```
-
-View Laravel logs:
-
-```bash
-type backend\storage\logs\laravel.log
-```
-
-For macOS/Linux:
-
-```bash
-tail -f backend/storage/logs/laravel.log
-```
-
-## 17. Demo Login Credentials
-
-Replace the placeholders below with the actual credentials generated by the user seeder.
-
-| Role        | Email                 | Password                 |
-| ----------- | --------------------- | ------------------------ |
-| Super Admin | ADD_SUPER_ADMIN_EMAIL | ADD_SUPER_ADMIN_PASSWORD |
-| Finance     | ADD_FINANCE_EMAIL     | ADD_FINANCE_PASSWORD     |
-| Support     | ADD_SUPPORT_EMAIL     | ADD_SUPPORT_PASSWORD     |
-
-The application provides role-based access for Super Admin, Finance, and Support users.
-
-## 18. Main Features
-
-- Role-based authentication and authorization.
-- Dashboard metrics and revenue-versus-cost charts.
-- Organization CRUD, filtering, bulk actions, and CSV export.
-- AI agent management.
-- Credit package management.
-- Stripe Checkout integration.
-- Wallet crediting with webhook idempotency.
-- Call transaction ledger and financial reporting.
-- Outbound campaign creation and contact import.
-- E.164 phone number validation and duplicate detection.
-- Queue-based fake dialer processing.
-- Campaign pause, resume, and stop controls.
-- Campaign progress tracking and report export.
-- Seeded assessment data and database performance indexes.
-
-## 19. Responsive UI Verification
-
-Verify the following before submission:
-
-- Sidebar navigation on mobile and tablet.
-- Dashboard cards and charts.
-- Responsive tables.
-- Search and filter controls.
-- Forms and modals.
-- Campaign details and progress.
-- No unintended horizontal overflow.
-
-## 20. Troubleshooting
-
-**Could not open input file: artisan**
-
-Make sure the terminal is inside the Laravel backend directory:
-
-```bash
-cd backend
-php artisan
-```
-
-**Database connection error**
-
-- Confirm MySQL is running.
-- Verify database credentials in `.env`.
-- Confirm the database exists.
-- Run:
-
-```bash
-php artisan config:clear
-```
-
-**Campaign jobs are not processing**
-
-Start the queue worker:
-
-```bash
-php artisan queue:work
-```
-
-Verify that `.env` contains:
-
-```env
-QUEUE_CONNECTION=database
-```
-
-**API requests are failing**
-
-- Check that Laravel is running.
-- Verify the frontend API URL.
-- Check CORS configuration.
-- Verify Sanctum authentication.
-- Inspect API routes:
-
-```bash
-php artisan route:list --path=api
-```
-
-**Stripe webhook errors**
-
-- Verify Stripe test credentials.
-- Check the webhook route.
-- Verify the signing secret.
-- Check `storage/logs/laravel.log`.
-
-## 21. Project Information
-
-**Project:** Call Force AI – Super Admin Panel
-
-**Developer:** Yashraj Singh Rathore
-
-**GitHub Repository:** YOUR_GITHUB_REPOSITORY_URL
-
-**Assessment:** Full-Stack Developer
+- **Isolated Dual-Database & Scoped Sanctum Auth:** HomeEase uses its own `homeease` MySQL connection (`personal_access_tokens`, `customers`, `bookings`, etc.) while Call Force AI stays on the default `mysql` connection (`call_force_ai`). Instead of globally changing `Sanctum::$personalAccessTokenModel` (which would break Call Force AI auth), `UseHomeEaseSanctum` middleware temporarily switches Sanctum to `App\Models\HomeEase\PersonalAccessToken` and clears `sanctum.guard` only for `/api/homeease/*` routes, restoring previous settings in `finally`.
+- **Pessimistic Row Locking & Auto-Assignment for Bookings:** `BookingController::store` runs inside a `homeease` transaction, locks eligible `professionals` rows in ascending `id` order via `lockForUpdate()` (preventing deadlocks), checks overlapping active bookings (`pending`, `assigned`, `in_progress`), and assigns the highest-rated free professional automatically—returning `409 Conflict` if the last professional for that slot was just taken.
+- **Fixed Development OTP (`123456`) Instead of SMS Gateway:** Kept OTP fixed at `123456` (exposed as `development_otp` only when `APP_ENV=local`) to make local testing deterministic without third-party SMS keys.
+- **Expo Router `(tabs)` + Root `Stack` Navigation:** Moved bottom-tab screens (`Home`, `Bookings`, `Offers`, `Profile`) under `src/app/(tabs)/` and kept `services`, `service/[id]`, `booking`, `booking/[id]`, `addresses`, and `login` on the root `Stack` so deep pushes, back navigation, and route params reset reliably.
+- **What Was Skipped:**
+  - **Live Payment Gateway for HomeEase:** Bookings default to `payment_status = pending` without integrating Razorpay/Stripe checkout on the mobile booking screen (Stripe Checkout is implemented on Call Force AI).
+  - **HomeEase Admin Panel & Push/SMS Notifications:** Focused on the customer mobile/web booking lifecycle, profile editing, address management, cancellations, and completed-booking reviews.
+  - **Production OTP Delivery & Automated Mobile E2E Tests:** Skipped SMS provider integration and Detox/Maestro mobile UI tests; verified backend auth, concurrency/double-booking, and review flows with Laravel kernel HTTP tests and `tsc --noEmit` + Metro bundle exports.

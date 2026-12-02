@@ -396,3 +396,29 @@ export async function submitBookingReview(
     booking: res.data?.data ?? res.data?.booking,
   };
 }
+
+export type CustomerProfile = {
+  id: number;
+  name?: string | null;
+  phone: string;
+  email?: string | null;
+};
+
+export async function fetchCustomerProfile(): Promise<CustomerProfile> {
+  const res = await api.get("/me");
+  return res.data?.customer ?? res.data;
+}
+
+export async function updateCustomerProfile(payload: {
+  name: string;
+  email?: string;
+}): Promise<{ message: string; customer: CustomerProfile }> {
+  const res = await api.put("/me", {
+    name: payload.name.trim(),
+    email: payload.email?.trim() || null,
+  });
+  return {
+    message: res.data?.message || "Profile updated successfully.",
+    customer: res.data?.customer,
+  };
+}

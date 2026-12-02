@@ -138,6 +138,28 @@ class AuthController extends Controller
         ]);
     }
 
+    public function updateProfile(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'email' => ['nullable', 'email', 'max:255'],
+        ]);
+
+        $customer = $request->user();
+        $customer->update([
+            'name' => trim($validated['name']),
+            'email' => isset($validated['email']) && trim((string) $validated['email']) !== ''
+                ? trim((string) $validated['email'])
+                : null,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Profile updated successfully.',
+            'customer' => $customer->fresh(),
+        ]);
+    }
+
     public function logout(Request $request)
     {
         $token = $request->user()?->currentAccessToken();

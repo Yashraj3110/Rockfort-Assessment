@@ -1,9 +1,28 @@
-import { useEffect, useState } from "react";
-import { View, Text, StyleSheet, Pressable, TouchableOpacity } from "react-native";
+import { useCallback, useState } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { logout } from "@/services/auth";
+import {
+  CustomerProfile,
+  extractApiError,
+  extractFieldErrors,
+  fetchCustomerProfile,
+  updateCustomerProfile,
+} from "@/services/homeease";
 
 const options = [
   { icon: "📍", title: "Saved Addresses", route: "/addresses" as const },
@@ -13,69 +32,232 @@ const options = [
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const [customerName, setCustomerName] = useState("Welcome to HomeEase");
-  const [customerPhone, setCustomerPhone] = useState("Manage your account");
+  const [customer, setCustomer] = useState<CustomerProfile | null>(null);
+  const [editVisible, setEditVisible] = useState(false);
+  const [nameInput, setNameInput] = useState("");
+  const [emailInput, setEmailInput] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [generalError, setGeneralError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
 
-  useEffect(() => {
-    const loadProfile = async () => {
-      try {
-        const raw = await AsyncStorage.getItem("homeease_customer");
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed?.name) setCustomerName(parsed.name);
-        if (parsed?.phone) setCustomerPhone(parsed.phone);
-      } catch {
-        // Ignore malformed customer JSON.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+
+      const loadProfile = async () => {
+        try {
+          const raw = await AsyncStorage.getItem("homeease_customer");
+          if (raw && active) {
+            setCustomer(JSON.parse(raw));
+          }
+        } catch {
+          // Ignore malformed cached JSON.
+        }
+
+        try {
+          const fresh = await fetchCustomerProfile();
+          if (active && fresh) {
+            setCustomer(fresh);
+            await AsyncStorage.setItem("homeease_customer", JSON.stringify(fresh));
+          }
+        } catch {
+          // Keep cached details if offline.
+        }
+      };
+
+      loadProfile();
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
+  const openEditModal = () => {
+    setNameInput(customer?.name || "");
+    setEmailInput(customer?.email || "");
+    setFieldErrors({});
+    setGeneralError("");
+    setEditVisible(true);
+  };
+
+  const handleSaveProfile = async () => {
+    if (!nameInput.trim()) {
+      setFieldErrors({ name: "Name is required." });
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setFieldErrors({});
+      setGeneralError("");
+
+      const res = await updateCustomerProfile({
+        name: nameInput,
+        email: emailInput,
+      });
+
+      setCustomer(res.customer);
+      await AsyncStorage.setItem(
+        "homeease_customer",
+        JSON.stringify(res.customer),
+      );
+      setEditVisible(false);
+      setSuccessMsg(res.message);
+    } catch (err: any) {
+      const apiFields = extractFieldErrors(err);
+      setFieldErrors(apiFields);
+      if (Object.keys(apiFields).length === 0) {
+        setGeneralError(
+          extractApiError(err, "Unable to update profile. Please try again."),
+        );
       }
-    };
-    loadProfile();
-  }, []);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Text style={styles.title}>My Profile</Text>
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <Text style={styles.title}>My Profile</Text>
 
-      <View style={styles.userCard}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>👤</Text>
+        {!!successMsg && (
+          <View style={styles.successBanner}>
+            <Text style={styles.successBannerText}>{successMsg}</Text>
+          </View>
+        )}
+
+        <View style={styles.userCard}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>👤</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.name}>
+              {customer?.name || "Welcome to HomeEase"}
+            </Text>
+            <Text style={styles.phone}>
+              {customer?.phone || "Manage your account"}
+            </Text>
+            {!!customer?.email && (
+              <Text style={styles.email}>{customer.email}</Text>
+            )}
+          </View>
+          <Pressable style={styles.editBtn} onPress={openEditModal}>
+            <Text style={styles.editBtnText}>Edit</Text>
+          </Pressable>
         </View>
-        <View>
-          <Text style={styles.name}>{customerName}</Text>
-          <Text style={styles.phone}>{customerPhone}</Text>
-        </View>
-      </View>
 
-      <Text style={styles.sectionTitle}>Account Settings</Text>
+        <Text style={styles.sectionTitle}>Account Settings</Text>
 
-      {options.map((item) => (
-        <Pressable
-          key={item.title}
-          style={styles.option}
-          onPress={() => router.push(item.route)}
+        {options.map((item) => (
+          <Pressable
+            key={item.title}
+            style={styles.option}
+            onPress={() => router.push(item.route)}
+          >
+            <Text style={styles.optionIcon}>{item.icon}</Text>
+            <Text style={styles.optionTitle}>{item.title}</Text>
+            <Text style={styles.arrow}>›</Text>
+          </Pressable>
+        ))}
+
+        <TouchableOpacity onPress={logout} style={styles.logoutBtn}>
+          <Text style={styles.logoutText}>Logout</Text>
+        </TouchableOpacity>
+      </ScrollView>
+
+      <Modal
+        visible={editVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEditVisible(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={styles.modalOverlay}
         >
-          <Text style={styles.optionIcon}>{item.icon}</Text>
-          <Text style={styles.optionTitle}>{item.title}</Text>
-          <Text style={styles.arrow}>›</Text>
-        </Pressable>
-      ))}
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Edit Profile</Text>
+              <Pressable
+                onPress={() => setEditVisible(false)}
+                style={styles.closeBtn}
+              >
+                <Text style={styles.closeText}>✕</Text>
+              </Pressable>
+            </View>
 
-      <TouchableOpacity onPress={logout} style={styles.logoutBtn}>
-        <Text style={styles.logoutText}>Logout</Text>
-      </TouchableOpacity>
+            <Text style={styles.inputLabel}>Full Name *</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your name"
+              placeholderTextColor="#929B98"
+              value={nameInput}
+              onChangeText={setNameInput}
+            />
+            {!!fieldErrors.name && (
+              <Text style={styles.fieldError}>{fieldErrors.name}</Text>
+            )}
+
+            <Text style={styles.inputLabel}>Email (Optional)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="you@example.com"
+              placeholderTextColor="#929B98"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              value={emailInput}
+              onChangeText={setEmailInput}
+            />
+            {!!fieldErrors.email && (
+              <Text style={styles.fieldError}>{fieldErrors.email}</Text>
+            )}
+
+            <Text style={styles.inputLabel}>Phone Number</Text>
+            <View style={styles.readonlyBox}>
+              <Text style={styles.readonlyText}>{customer?.phone || "—"}</Text>
+            </View>
+
+            {!!generalError && (
+              <Text style={styles.fieldError}>{generalError}</Text>
+            )}
+
+            <Pressable
+              style={[styles.saveBtn, saving && { opacity: 0.6 }]}
+              onPress={handleSaveProfile}
+              disabled={saving}
+            >
+              {saving ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.saveBtnText}>Save Changes</Text>
+              )}
+            </Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F7F9FA", padding: 20 },
+  container: { flex: 1, backgroundColor: "#F7F9FA", paddingHorizontal: 20 },
   title: { fontSize: 25, fontWeight: "800", color: "#172B2A", marginTop: 15 },
+  successBanner: {
+    backgroundColor: "#E5F5F2",
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 14,
+  },
+  successBannerText: { color: "#087F75", fontSize: 12, fontWeight: "700" },
   userCard: {
     backgroundColor: "#FFFFFF",
     padding: 18,
     borderRadius: 17,
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 25,
+    marginTop: 22,
   },
   avatar: {
     width: 55,
@@ -88,12 +270,20 @@ const styles = StyleSheet.create({
   },
   avatarText: { fontSize: 27 },
   name: { fontSize: 15, fontWeight: "800", color: "#172B2A" },
-  phone: { fontSize: 12, color: "#89928F", marginTop: 5 },
+  phone: { fontSize: 12, color: "#89928F", marginTop: 4 },
+  email: { fontSize: 12, color: "#087F75", marginTop: 3 },
+  editBtn: {
+    backgroundColor: "#E5F5F2",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  editBtnText: { color: "#087F75", fontSize: 12, fontWeight: "700" },
   sectionTitle: {
     fontSize: 16,
     fontWeight: "800",
     color: "#172B2A",
-    marginTop: 30,
+    marginTop: 28,
     marginBottom: 12,
   },
   option: {
@@ -111,7 +301,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#087F75",
     padding: 15,
     borderRadius: 12,
-    marginTop: 24,
+    marginTop: 20,
+    marginBottom: 30,
   },
   logoutText: {
     color: "#FFFFFF",
@@ -119,4 +310,66 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontSize: 14,
   },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    justifyContent: "flex-end",
+  },
+  modalCard: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 32,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  modalTitle: { fontSize: 18, fontWeight: "800", color: "#172B2A" },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#F2F5F4",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  closeText: { fontSize: 15, fontWeight: "700", color: "#45534F" },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#344440",
+    marginTop: 14,
+    marginBottom: 7,
+  },
+  input: {
+    height: 48,
+    borderWidth: 1,
+    borderColor: "#DDE5E2",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    fontSize: 14,
+    color: "#172B2A",
+    backgroundColor: "#FAFAFA",
+  },
+  readonlyBox: {
+    height: 48,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    justifyContent: "center",
+    backgroundColor: "#F2F5F4",
+  },
+  readonlyText: { fontSize: 14, color: "#7C858A" },
+  fieldError: { color: "#B42318", fontSize: 11, marginTop: 5 },
+  saveBtn: {
+    backgroundColor: "#087F75",
+    borderRadius: 13,
+    paddingVertical: 15,
+    alignItems: "center",
+    marginTop: 22,
+  },
+  saveBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
 });

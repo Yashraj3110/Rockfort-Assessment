@@ -23,35 +23,42 @@ class ProfessionalSeeder extends Seeder
                     'phone' => '+919800000001',
                     'email' => 'rahul@example.com',
                     'city' => 'kota',
-                    'category' => 'home-cleaning',
+                    'categories' => ['home-cleaning', 'ac-repair', 'salon-at-home'],
                 ],
                 [
                     'name' => 'Amit Verma',
                     'phone' => '+919800000002',
                     'email' => 'amit@example.com',
                     'city' => 'kota',
-                    'category' => 'plumbing',
+                    'categories' => ['plumbing', 'electrician'],
                 ],
                 [
                     'name' => 'Vikas Meena',
                     'phone' => '+919800000003',
                     'email' => 'vikas@example.com',
                     'city' => 'jaipur',
-                    'category' => 'electrician',
+                    'categories' => ['electrician', 'plumbing', 'home-cleaning'],
                 ],
                 [
                     'name' => 'Suresh Kumar',
                     'phone' => '+919800000004',
                     'email' => 'suresh@example.com',
                     'city' => 'jaipur',
-                    'category' => 'ac-repair',
+                    'categories' => ['ac-repair', 'salon-at-home'],
                 ],
                 [
                     'name' => 'Priya Sharma',
                     'phone' => '+919800000005',
                     'email' => 'priya@example.com',
                     'city' => 'delhi',
-                    'category' => 'salon-at-home',
+                    'categories' => ['salon-at-home', 'home-cleaning'],
+                ],
+                [
+                    'name' => 'Rohan Singh',
+                    'phone' => '+919800000006',
+                    'email' => 'rohan@example.com',
+                    'city' => 'delhi',
+                    'categories' => ['plumbing', 'electrician', 'ac-repair'],
                 ],
             ];
 
@@ -70,32 +77,31 @@ class ProfessionalSeeder extends Seeder
                     ]
                 );
 
-                $category = ServiceCategory::where(
-                    'slug',
-                    $data['category']
-                )->first();
+                foreach ($data['categories'] as $categorySlug) {
+                    $category = ServiceCategory::where('slug', $categorySlug)->first();
 
-                if ($category) {
-                    $serviceIds = Service::where('category_id', $category->id)
-                        ->where('is_active', true)
-                        ->pluck('id');
+                    if ($category) {
+                        $serviceIds = Service::where('category_id', $category->id)
+                            ->where('is_active', true)
+                            ->pluck('id');
 
-                    foreach ($serviceIds as $serviceId) {
-                        ProfessionalService::updateOrCreate(
-                            [
-                                'professional_id' => $professional->id,
-                                'service_id' => $serviceId,
-                            ],
-                            [
-                                'custom_price' => null,
-                                'is_active' => true,
-                            ]
-                        );
+                        foreach ($serviceIds as $serviceId) {
+                            ProfessionalService::updateOrCreate(
+                                [
+                                    'professional_id' => $professional->id,
+                                    'service_id' => $serviceId,
+                                ],
+                                [
+                                    'custom_price' => null,
+                                    'is_active' => true,
+                                ]
+                            );
+                        }
                     }
                 }
 
-                // Monday to Saturday, 9 AM to 6 PM
-                for ($day = 1; $day <= 6; $day++) {
+                // Monday to Sunday, 9 AM to 7 PM
+                for ($day = 1; $day <= 7; $day++) {
                     ProfessionalAvailability::updateOrCreate(
                         [
                             'professional_id' => $professional->id,
@@ -103,7 +109,7 @@ class ProfessionalSeeder extends Seeder
                         ],
                         [
                             'start_time' => '09:00:00',
-                            'end_time' => '18:00:00',
+                            'end_time' => '19:00:00',
                             'is_available' => true,
                         ]
                     );

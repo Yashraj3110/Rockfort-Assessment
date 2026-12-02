@@ -28,6 +28,7 @@ Route::prefix('homeease')->middleware(UseHomeEaseSanctum::class)->group(function
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
+        Route::put('/me', [AuthController::class, 'updateProfile']);
 
         Route::prefix('addresses')->group(function () {
             Route::get('/', [CustomerAddressController::class, 'index']);

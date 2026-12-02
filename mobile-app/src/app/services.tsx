@@ -215,6 +215,7 @@ export default function ServicesScreen() {
 
       {/* Services List */}
       <ScrollView
+        style={styles.serviceScroll}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.serviceList}
         refreshControl={
@@ -371,18 +372,24 @@ const styles = StyleSheet.create({
   },
   categoryScroll: {
     flexGrow: 0,
+    flexShrink: 0,
     marginTop: 20,
-    maxHeight: 43,
   },
   categoryContent: {
     paddingHorizontal: 20,
+    paddingVertical: 2,
+    alignItems: "center",
     gap: 9,
   },
   categoryButton: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 9,
+    minHeight: 38,
+    justifyContent: "center",
+    alignItems: "center",
     backgroundColor: "#FFFFFF",
     borderRadius: 20,
+    flexShrink: 0,
   },
   activeCategory: {
     backgroundColor: "#087F75",
@@ -394,6 +401,9 @@ const styles = StyleSheet.create({
   },
   activeCategoryText: {
     color: "#FFFFFF",
+  },
+  serviceScroll: {
+    flex: 1,
   },
   serviceList: {
     padding: 20,

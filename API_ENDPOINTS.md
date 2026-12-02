@@ -1,6 +1,6 @@
 # API Endpoints Reference
 
-Base URL (local): `http://127.0.0.1:8000/api`
+Base URL (local): `http://127.0.0.1:8000/api` (or `http://<YOUR_LOCAL_IP>:8000/api` when serving with `php artisan serve --host=0.0.0.0 --port=8000` for mobile devices on the same network)
 
 All authenticated routes require:
 

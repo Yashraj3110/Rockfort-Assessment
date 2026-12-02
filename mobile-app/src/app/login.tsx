@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -8,7 +8,8 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { router } from "expo-router";
-import api from "@/services/api";
+import ServerUrlModal from "@/components/ServerUrlModal";
+import api, { DEFAULT_API_BASE_URL, getApiBaseUrl } from "@/services/api";
 import { saveAuthSession } from "@/services/session";
 
 export default function LoginScreen() {
@@ -18,6 +19,12 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
+  const [serverUrl, setServerUrl] = useState(DEFAULT_API_BASE_URL);
+  const [serverModalVisible, setServerModalVisible] = useState(false);
+
+  useEffect(() => {
+    getApiBaseUrl().then((url) => setServerUrl(url));
+  }, []);
 
   // Convert phone input into clean E.164 format (10-digit Indian numbers default to +91).
   const getFormattedPhone = () => {
@@ -60,7 +67,9 @@ export default function LoginScreen() {
       setIsError(true);
       setMessage(
         error.response?.data?.message ||
-          "Unable to send OTP. Please try again.",
+          (!error.response
+            ? `Cannot reach server (${serverUrl}). Check Wi-Fi/hotspot and tap Server URL below.`
+            : "Unable to send OTP. Please try again."),
       );
     } finally {
       setLoading(false);
@@ -168,6 +177,26 @@ export default function LoginScreen() {
           <Text style={styles.changeNumber}>Change phone number</Text>
         </TouchableOpacity>
       )}
+
+      <TouchableOpacity
+        style={styles.serverButton}
+        onPress={() => setServerModalVisible(true)}
+      >
+        <Text style={styles.serverLabel} numberOfLines={1}>
+          Server: {serverUrl}
+        </Text>
+        <Text style={styles.serverAction}>Change Server URL</Text>
+      </TouchableOpacity>
+
+      <ServerUrlModal
+        visible={serverModalVisible}
+        onClose={() => setServerModalVisible(false)}
+        onSaved={(newUrl) => {
+          setServerUrl(newUrl);
+          setIsError(false);
+          setMessage("");
+        }}
+      />
     </View>
   );
 }
@@ -239,5 +268,23 @@ const styles = StyleSheet.create({
     color: "#087F75",
     marginTop: 20,
     fontWeight: "600",
+  },
+  serverButton: {
+    marginTop: 28,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: "#F4F7F6",
+    alignItems: "center",
+  },
+  serverLabel: {
+    fontSize: 11,
+    color: "#6E7B77",
+  },
+  serverAction: {
+    fontSize: 12,
+    color: "#087F75",
+    fontWeight: "700",
+    marginTop: 3,
   },
 });

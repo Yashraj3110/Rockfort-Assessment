@@ -1,52 +1,180 @@
-# Rockfort Assessment — Call Force AI & HomeEase
+# Rockfort Assessment – Call Force AI & HomeEase
 
-Monorepo containing two full-stack applications sharing a single Laravel backend (`backend/`):
+This repository contains two applications developed for the Rockfort Full Stack Developer assessment. Both use the same Laravel backend, but each application has its own database and frontend.
 
-1. **Call Force AI** (`Call Force AI/` + `backend/`) — Multi-tenant AI voice-calling SaaS dashboard (Organizations, AI Agents, Credit Packages, Wallets, Stripe Checkout, Call Transactions, and Outbound Campaigns).
-2. **HomeEase** (`mobile-app/` + `backend/`) — React Native (Expo Router) home-services marketplace with OTP login, Service Catalogue, Saved Addresses, Slot Availability, Auto-Assigned Bookings, Cancellation, and Ratings & Reviews.
+### Applications
 
-> Full API reference: [API_ENDPOINTS.md](./API_ENDPOINTS.md)
+**Call Force AI** (`Call Force AI/`)
+
+A web dashboard for managing an AI calling platform. It includes organization and agent management, credit packages, wallets, Stripe payments, call transactions, and outbound campaigns.
+
+**HomeEase** (`mobile-app/`)
+
+A home services booking application built with React Native and Expo. Customers can browse services, manage addresses, check available slots, book services, cancel bookings, and submit reviews.
+
+The API endpoints are documented in [API_ENDPOINTS.md](./API_ENDPOINTS.md).
 
 ---
 
-## Prerequisites
+## Requirements
 
-- PHP 8.4+ & Composer
-- MySQL 8.0+
-- Node.js (LTS) & npm
+Install the following before running the project:
+
+- PHP 8.4 or later
+- Composer
+- MySQL 8.0 or later
+- Node.js (LTS)
+- npm
 
 ---
 
-## Setup in Under 10 Commands
+## Running the Project Locally
 
-Create two MySQL databases (`call_force_ai` and `homeease`), then run:
+Create two MySQL databases:
+
+- `call_force_ai`
+- `homeease`
+
+### 1. Set up the Laravel backend
+
+Open a terminal and run:
 
 ```bash
-# 1. Backend dependencies & environment
-cd backend && composer install && copy .env.example .env && php artisan key:generate
-
-# 2. Configure MySQL in backend/.env (set DB_DATABASE=call_force_ai and HOMEEASE_DB_DATABASE=homeease), then run ALL migrations
-php artisan migrate && php artisan migrate --path=database/migrations/HomeEase
-
-# 3. Seed ALL data for both Call Force AI and HomeEase (run each once)
-php artisan db:seed && php artisan db:seed --class="Database\Seeders\HomeEase\HomeEaseSeeder" && php artisan db:seed --class="Database\Seeders\HomeEase\ProfessionalSeeder"
-
-# 4. Start Laravel API server (Terminal 1) and queue worker for Call Force AI campaigns (Terminal 2)
-php artisan serve
-php artisan queue:work
-
-# 5. Start Call Force AI Web Dashboard (Terminal 3)
-cd "../Call Force AI" && npm install && npm run dev
-
-# 6. Start HomeEase Mobile / Web App (Terminal 4)
-cd ../mobile-app && npm install && npx expo start
+cd backend
+composer install
+copy .env.example .env
+php artisan key:generate
 ```
 
-> **macOS / Linux:** Use `cp .env.example .env` instead of `copy .env.example .env`.
->
-> **Android Emulator API URL:** Override the mobile API base URL if needed with `EXPO_PUBLIC_API_URL=http://10.0.2.2:8000/api/homeease npx expo start`. Default is `http://127.0.0.1:8000/api/homeease`.
+Configure the database credentials in `backend/.env`. The default database should be `call_force_ai`, and the HomeEase connection should point to `homeease`.
 
-### Environment Variables Summary (`backend/.env`)
+### 2. Run migrations and seeders
+
+Run the migrations for both applications:
+
+```bash
+php artisan migrate
+php artisan migrate --path=database/migrations/HomeEase
+```
+
+Seed the Call Force AI data and then the HomeEase data:
+
+```bash
+php artisan db:seed
+php artisan db:seed --class="Database\Seeders\HomeEase\HomeEaseSeeder"
+php artisan db:seed --class="Database\Seeders\HomeEase\ProfessionalSeeder"
+```
+
+### 3. Start the backend
+
+Keep the Laravel server running in one terminal:
+
+```bash
+php artisan serve --host=0.0.0.0 --port=8000
+```
+
+The `0.0.0.0` host allows devices on the same local network to access the server using your computer's IP address.
+
+Open another terminal and start the queue worker:
+
+```bash
+php artisan queue:work
+```
+
+The queue worker is required for Call Force AI campaign processing.
+
+### 4. Start Call Force AI
+
+Open a new terminal:
+
+```bash
+cd "Call Force AI"
+npm install
+npm run dev
+```
+
+The dashboard will be available at:
+
+`http://localhost:5173`
+
+### 5. Start HomeEase
+
+Open another terminal:
+
+```bash
+cd mobile-app
+npm install
+npx expo start
+```
+
+You can run the app using Expo Go or an Android emulator.
+
+For macOS and Linux, use `cp .env.example .env` instead of the Windows `copy` command.
+
+---
+
+## Connecting HomeEase to Laravel
+
+For testing on a physical Android phone, the phone and computer must be connected to the same Wi-Fi network or hotspot.
+
+Set the API URL in `mobile-app/.env`:
+
+```env
+EXPO_PUBLIC_API_URL=http://<YOUR_LOCAL_IP>:8000/api/homeease
+```
+
+For example:
+
+```env
+EXPO_PUBLIC_API_URL=http://192.168.29.213:8000/api/homeease
+```
+
+Replace the IP with your computer's current IPv4 address. On Windows, run:
+
+```powershell
+ipconfig
+```
+
+Use the IPv4 address shown for your active network adapter.
+
+### Testing the downloaded APK
+
+The Android app is configured to allow HTTP traffic for local testing.
+
+To test the APK:
+
+1. Start the Laravel server on your computer.
+2. Make sure Windows Firewall allows port `8000` on your private network.
+3. Connect your phone to the same network as your computer.
+4. Open HomeEase and use the server URL configured in the app.
+
+If your computer's IP address changes, use **Change Server URL** on the Login screen or **Server Connection** in Profile to update it.
+
+The APK can be downloaded from the Expo EAS build page:
+
+[Download HomeEase Android APK](https://expo.dev/accounts/yashraj3110s-team/projects/HomeEase/builds/3fae70d8-b385-4256-8413-d73b87bcc300)
+
+Open the build page and download the APK once the build has finished.
+
+For an Android emulator, use:
+
+```env
+EXPO_PUBLIC_API_URL=http://10.0.2.2:8000/api/homeease
+```
+
+If the environment variable is not set, the app falls back to:
+
+```text
+http://127.0.0.1:8000/api/homeease
+```
+
+**Note:** The local IP address only works when the phone can access your computer over the same network. For testing from another network, the backend needs a publicly accessible HTTPS URL.
+
+---
+
+## Backend Environment
+
+The following database settings are used in `backend/.env`:
 
 ```env
 APP_URL=http://127.0.0.1:8000
@@ -67,44 +195,96 @@ HOMEEASE_DB_PASSWORD=
 QUEUE_CONNECTION=database
 ```
 
----
-
-## Test Logins & Credentials
-
-### 1. Call Force AI (`http://localhost:5173`)
-
-Seeded by `DatabaseSeeder` (`backend/database/seeders/DatabaseSeeder.php`):
-
-| Field | Value |
-| --- | --- |
-| **Email** | `test@example.com` |
-| **Password** | `password` |
-
-> **Note on Roles & Permissions:** `DatabaseSeeder` creates `test@example.com` without assigning a Spatie role. To test `role:Super Admin` or `can:*` protected routes (e.g. `/api/admin/*`, `/api/organizations`, `/api/agents`, `/api/campaigns`), assign the `Super Admin` role in `php artisan tinker`:
->
-> ```php
-> $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
-> \App\Models\User::where('email', 'test@example.com')->first()?->assignRole($role);
-> ```
-
-### 2. HomeEase (`http://localhost:8081` or Expo Go)
-
-Uses phone + fixed development OTP (`backend/app/Http/Controllers/Api/HomeEase/AuthController.php`):
-
-| Field | Value |
-| --- | --- |
-| **Phone** | Any valid E.164 number, e.g. `+919876543210` (or 10-digit Indian number `9876543210`, auto-formatted to `+919876543210`) |
-| **OTP** | `123456` (fixed local development OTP; customer account is auto-created on first verify) |
+Update the credentials according to your local MySQL setup.
 
 ---
 
-## Decisions (What Was Chosen, Skipped, and Why)
+## Test Accounts
 
-- **Isolated Dual-Database & Scoped Sanctum Auth:** HomeEase uses its own `homeease` MySQL connection (`personal_access_tokens`, `customers`, `bookings`, etc.) while Call Force AI stays on the default `mysql` connection (`call_force_ai`). Instead of globally changing `Sanctum::$personalAccessTokenModel` (which would break Call Force AI auth), `UseHomeEaseSanctum` middleware temporarily switches Sanctum to `App\Models\HomeEase\PersonalAccessToken` and clears `sanctum.guard` only for `/api/homeease/*` routes, restoring previous settings in `finally`.
-- **Pessimistic Row Locking & Auto-Assignment for Bookings:** `BookingController::store` runs inside a `homeease` transaction, locks eligible `professionals` rows in ascending `id` order via `lockForUpdate()` (preventing deadlocks), checks overlapping active bookings (`pending`, `assigned`, `in_progress`), and assigns the highest-rated free professional automatically—returning `409 Conflict` if the last professional for that slot was just taken.
-- **Fixed Development OTP (`123456`) Instead of SMS Gateway:** Kept OTP fixed at `123456` (exposed as `development_otp` only when `APP_ENV=local`) to make local testing deterministic without third-party SMS keys.
-- **Expo Router `(tabs)` + Root `Stack` Navigation:** Moved bottom-tab screens (`Home`, `Bookings`, `Offers`, `Profile`) under `src/app/(tabs)/` and kept `services`, `service/[id]`, `booking`, `booking/[id]`, `addresses`, and `login` on the root `Stack` so deep pushes, back navigation, and route params reset reliably.
-- **What Was Skipped:**
-  - **Live Payment Gateway for HomeEase:** Bookings default to `payment_status = pending` without integrating Razorpay/Stripe checkout on the mobile booking screen (Stripe Checkout is implemented on Call Force AI).
-  - **HomeEase Admin Panel & Push/SMS Notifications:** Focused on the customer mobile/web booking lifecycle, profile editing, address management, cancellations, and completed-booking reviews.
-  - **Production OTP Delivery & Automated Mobile E2E Tests:** Skipped SMS provider integration and Detox/Maestro mobile UI tests; verified backend auth, concurrency/double-booking, and review flows with Laravel kernel HTTP tests and `tsc --noEmit` + Metro bundle exports.
+### Call Force AI
+
+The default account is created by `DatabaseSeeder` in:
+
+`backend/database/seeders/DatabaseSeeder.php`
+
+| Field    | Value              |
+| -------- | ------------------ |
+| Email    | `test@example.com` |
+| Password | `password`         |
+
+The seeder creates the user but does not assign a Spatie role.
+
+To access routes protected by `Super Admin` or permission middleware, assign the role using Tinker:
+
+```bash
+php artisan tinker
+```
+
+```php
+$role = \Spatie\Permission\Models\Role::firstOrCreate([
+    'name' => 'Super Admin',
+    'guard_name' => 'web'
+]);
+
+\App\Models\User::where('email', 'test@example.com')
+    ->first()?->assignRole($role);
+```
+
+### HomeEase
+
+HomeEase uses phone number authentication with a fixed development OTP.
+
+| Field | Value           |
+| ----- | --------------- |
+| Phone | `+919876543210` |
+| OTP   | `123456`        |
+
+You can use another valid phone number. A customer account is created automatically when the OTP is verified for the first time.
+
+The fixed OTP is intended for local testing only.
+
+---
+
+## Implementation Notes
+
+### Separate databases and authentication
+
+Call Force AI uses the default MySQL connection (`call_force_ai`).
+
+HomeEase uses a separate MySQL connection (`homeease`) for its customers, bookings, addresses, professionals, and related data.
+
+HomeEase also has its own Sanctum personal access token model. The `UseHomeEaseSanctum` middleware switches the token model and clears the Sanctum guard only for HomeEase API requests. The previous configuration is restored in a `finally` block so that Call Force AI authentication continues to use its own token model.
+
+### Booking and professional assignment
+
+Booking creation runs inside a database transaction.
+
+Eligible professionals are locked using `lockForUpdate()` in ascending ID order. The system checks for overlapping bookings with the statuses `pending`, `assigned`, and `in_progress`.
+
+A free professional with the highest rating is assigned to the booking. If the slot is no longer available, the API returns a `409 Conflict` response.
+
+### OTP authentication
+
+HomeEase uses a fixed OTP of `123456` for local development. The OTP is returned as `development_otp` when the application is running in the local environment.
+
+No external SMS gateway is required for testing.
+
+### Mobile navigation
+
+HomeEase uses Expo Router.
+
+The main tabs (`Home`, `Bookings`, `Offers`, and `Profile`) are placed inside the `(tabs)` route group. Service details, booking screens, addresses, and login are handled through the root stack.
+
+---
+
+## Features Not Included
+
+The following items were left out of the assessment implementation:
+
+- **HomeEase payment gateway:** HomeEase bookings are created with `payment_status = pending`.Stripe Checkout is implemented in Call Force AI but not in HomeEase. This was my first time building a mobile app with Expo, so I spent extra time learning the workflow, resolving issues through trial and error, and waiting for Android APK builds in the Expo queue. Due to the assessment deadline, I prioritised completing and testing the core booking features. HomeEase bookings currently use payment_status = pending.
+- **HomeEase admin panel:** The implementation focuses on the customer booking flow.
+- **Push notifications and SMS delivery:** No production SMS provider or push notification service was integrated.
+- **Production OTP:** The fixed development OTP is used instead of a live OTP provider.
+- **Automated mobile UI tests:** Detox or Maestro tests were not added.
+
+Backend booking concurrency, authentication, and review flows were tested using Laravel HTTP tests. The mobile application was checked using TypeScript validation (`tsc --noEmit`) and Metro bundle exports.

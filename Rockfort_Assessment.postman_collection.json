@@ -1,0 +1,1302 @@
+{
+  "info": {
+    "_postman_id": "a7f3c910-4b2e-4f92-9f21-rockfort2026",
+    "name": "Rockfort Assessment — Call Force AI & HomeEase",
+    "description": "Complete Postman Collection v2.1 for Call Force AI and HomeEase APIs.\n\nQuick Start:\n1. Set `base_url` (default `http://127.0.0.1:8000/api`, or `http://<YOUR_LOCAL_IP>:8000/api`).\n2. Run `Call Force AI > Authentication > Login` to auto-populate `callforce_token`.\n3. Run `HomeEase > Customer OTP Authentication & Profile > Send OTP` then `Verify OTP` (OTP: `123456`) to auto-populate `homeease_token`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000/api",
+      "type": "string"
+    },
+    {
+      "key": "callforce_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "homeease_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "user_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "role_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "organization_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "agent_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "package_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "campaign_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "city_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "category_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "service_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "address_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "booking_id",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Call Force AI",
+      "description": "Multi-tenant AI voice-calling SaaS APIs (`backend/routes/api.php`). Uses `{{callforce_token}}`.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{callforce_token}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Authentication",
+          "item": [
+            {
+              "name": "Login",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json && json.token) {",
+                      "  pm.collectionVariables.set('callforce_token', json.token);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": { "type": "noauth" },
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"test@example.com\",\n  \"password\": \"password\"\n}"
+                },
+                "url": "{{base_url}}/login"
+              }
+            },
+            {
+              "name": "Get Authenticated User",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/user"
+              }
+            },
+            {
+              "name": "Logout",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/logout"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin — Users, Roles & Permissions",
+          "item": [
+            {
+              "name": "List Users",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/admin/users"
+              }
+            },
+            {
+              "name": "Update User Role",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"Super Admin\"\n}"
+                },
+                "url": "{{base_url}}/admin/users/{{user_id}}/role"
+              }
+            },
+            {
+              "name": "List Roles & Permissions",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/admin/roles"
+              }
+            },
+            {
+              "name": "Update Role Permissions",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"permissions\": [\n    \"view_dashboard\",\n    \"view_organizations\",\n    \"manage_organizations\",\n    \"view_agents\",\n    \"manage_agents\",\n    \"view_transactions\",\n    \"manage_campaigns\"\n  ]\n}"
+                },
+                "url": "{{base_url}}/admin/roles/{{role_id}}/permissions"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dashboard",
+          "item": [
+            {
+              "name": "Dashboard",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/dashboard"
+              }
+            },
+            {
+              "name": "Dashboard Summary",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/dashboard/summary",
+                  "host": ["{{base_url}}"],
+                  "path": ["dashboard", "summary"],
+                  "query": [
+                    { "key": "start_date", "value": "2026-01-01", "disabled": true },
+                    { "key": "end_date", "value": "2026-12-31", "disabled": true }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Dashboard Monthly Finance",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/dashboard/monthly-finance",
+                  "host": ["{{base_url}}"],
+                  "path": ["dashboard", "monthly-finance"],
+                  "query": [
+                    { "key": "start_date", "value": "2026-01-01", "disabled": true },
+                    { "key": "end_date", "value": "2026-12-31", "disabled": true }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Dashboard Recent Transactions",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/dashboard/recent-transactions",
+                  "host": ["{{base_url}}"],
+                  "path": ["dashboard", "recent-transactions"],
+                  "query": [
+                    { "key": "start_date", "value": "2026-01-01", "disabled": true },
+                    { "key": "end_date", "value": "2026-12-31", "disabled": true }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Organizations",
+          "item": [
+            {
+              "name": "List Organizations",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/organizations",
+                  "host": ["{{base_url}}"],
+                  "path": ["organizations"],
+                  "query": [
+                    { "key": "search", "value": "", "disabled": true },
+                    { "key": "status", "value": "active", "disabled": true },
+                    { "key": "date_from", "value": "2026-01-01", "disabled": true },
+                    { "key": "date_to", "value": "2026-12-31", "disabled": true },
+                    { "key": "sms_enabled", "value": "1", "disabled": true },
+                    { "key": "call_transfer_enabled", "value": "1", "disabled": true },
+                    { "key": "caller_memory_enabled", "value": "1", "disabled": true }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Export Organizations CSV",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "text/csv" }
+                ],
+                "url": "{{base_url}}/organizations/export"
+              }
+            },
+            {
+              "name": "Show Organization",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/organizations/{{organization_id}}"
+              }
+            },
+            {
+              "name": "Create Organization",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "const id = json?.data?.id || json?.organization?.id || json?.id;",
+                      "if (id) pm.collectionVariables.set('organization_id', String(id));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Acme Voice Ops\",\n  \"email\": \"ops@acme.example.com\",\n  \"phone\": \"+919876543210\",\n  \"company_name\": \"Acme Corp\",\n  \"status\": \"active\",\n  \"website\": \"https://acme.example.com\",\n  \"address\": \"100 MG Road, Bengaluru\",\n  \"sms_enabled\": true,\n  \"call_transfer_enabled\": true,\n  \"caller_memory_enabled\": false\n}"
+                },
+                "url": "{{base_url}}/organizations"
+              }
+            },
+            {
+              "name": "Update Organization",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Acme Voice Ops Updated\",\n  \"status\": \"active\",\n  \"sms_enabled\": true,\n  \"call_transfer_enabled\": true,\n  \"caller_memory_enabled\": true\n}"
+                },
+                "url": "{{base_url}}/organizations/{{organization_id}}"
+              }
+            },
+            {
+              "name": "Update Organization Status",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"active\"\n}"
+                },
+                "url": "{{base_url}}/organizations/{{organization_id}}/status"
+              }
+            },
+            {
+              "name": "Bulk Action on Organizations",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"ids\": [1],\n  \"action\": \"activate\"\n}"
+                },
+                "url": "{{base_url}}/organizations/bulk-action"
+              }
+            },
+            {
+              "name": "Delete Organization",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/organizations/{{organization_id}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "AI Agents",
+          "item": [
+            {
+              "name": "List AI Agents",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/agents",
+                  "host": ["{{base_url}}"],
+                  "path": ["agents"],
+                  "query": [
+                    { "key": "organization_id", "value": "{{organization_id}}", "disabled": true },
+                    { "key": "status", "value": "active", "disabled": true },
+                    { "key": "direction", "value": "outbound", "disabled": true },
+                    { "key": "connection_type", "value": "sip", "disabled": true },
+                    { "key": "search", "value": "", "disabled": true }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Export AI Agents",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/agents/export"
+              }
+            },
+            {
+              "name": "Show AI Agent",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/agents/{{agent_id}}"
+              }
+            },
+            {
+              "name": "Create AI Agent",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "const id = json?.data?.id || json?.agent?.id || json?.id;",
+                      "if (id) pm.collectionVariables.set('agent_id', String(id));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"organization_id\": 1,\n  \"name\": \"Outbound Sales Bot\",\n  \"phone_number\": \"+919876543210\",\n  \"direction\": \"outbound\",\n  \"connection_type\": \"sip\",\n  \"voice\": \"en-IN-Neural\",\n  \"status\": \"active\",\n  \"description\": \"Handles outbound qualification calls\",\n  \"languages\": [\"en\", \"hi\"],\n  \"call_transfer_enabled\": true,\n  \"call_transfer_number\": \"+919876543211\",\n  \"outbound_number\": \"+919876543210\"\n}"
+                },
+                "url": "{{base_url}}/agents"
+              }
+            },
+            {
+              "name": "Update AI Agent",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Outbound Sales Bot v2\",\n  \"status\": \"active\",\n  \"voice\": \"en-US-Neural\"\n}"
+                },
+                "url": "{{base_url}}/agents/{{agent_id}}"
+              }
+            },
+            {
+              "name": "Update AI Agent Status",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"active\"\n}"
+                },
+                "url": "{{base_url}}/agents/{{agent_id}}/status"
+              }
+            },
+            {
+              "name": "Delete AI Agent",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/agents/{{agent_id}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Packages, Wallets & Stripe Payments",
+          "item": [
+            {
+              "name": "List Credit Packages",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/packages"
+              }
+            },
+            {
+              "name": "Create Credit Package",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "const id = json?.package?.id || json?.data?.id || json?.id;",
+                      "if (id) pm.collectionVariables.set('package_id', String(id));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Starter 1000 Credits\",\n  \"description\": \"1000 outbound voice credits\",\n  \"credits\": 1000,\n  \"price\": 999,\n  \"is_active\": true\n}"
+                },
+                "url": "{{base_url}}/packages"
+              }
+            },
+            {
+              "name": "Show Credit Package",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/packages/{{package_id}}"
+              }
+            },
+            {
+              "name": "Update Credit Package",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Starter 1500 Credits\",\n  \"description\": \"1500 outbound voice credits\",\n  \"credits\": 1500,\n  \"price\": 1299,\n  \"is_active\": true\n}"
+                },
+                "url": "{{base_url}}/packages/{{package_id}}"
+              }
+            },
+            {
+              "name": "Delete Credit Package",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/packages/{{package_id}}"
+              }
+            },
+            {
+              "name": "Get Organization Wallet",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/organizations/{{organization_id}}/wallet"
+              }
+            },
+            {
+              "name": "List Wallet Transactions",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/organizations/{{organization_id}}/wallet/transactions"
+              }
+            },
+            {
+              "name": "Adjust Organization Wallet",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"type\": \"credit\",\n  \"credits\": 500,\n  \"description\": \"Manual bonus credit adjustment\"\n}"
+                },
+                "url": "{{base_url}}/organizations/{{organization_id}}/wallet/adjust"
+              }
+            },
+            {
+              "name": "Create Stripe Checkout Session",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"package_id\": 1\n}"
+                },
+                "url": "{{base_url}}/organizations/{{organization_id}}/checkout"
+              }
+            },
+            {
+              "name": "Get Organization Payment History",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/organizations/{{organization_id}}/payments"
+              }
+            },
+            {
+              "name": "Stripe Webhook",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Stripe-Signature", "value": "t=1700000000,v1=signature_placeholder" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"type\": \"checkout.session.completed\",\n  \"data\": {\n    \"object\": {\n      \"id\": \"cs_test_placeholder\"\n    }\n  }\n}"
+                },
+                "url": "{{base_url}}/stripe/webhook"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Call Transactions",
+          "item": [
+            {
+              "name": "Basic Transactions Check",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/transactions"
+              }
+            },
+            {
+              "name": "List Call Transactions",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/call-transactions",
+                  "host": ["{{base_url}}"],
+                  "path": ["call-transactions"],
+                  "query": [
+                    { "key": "search", "value": "", "disabled": true },
+                    { "key": "organization_id", "value": "{{organization_id}}", "disabled": true },
+                    { "key": "ai_agent_id", "value": "{{agent_id}}", "disabled": true },
+                    { "key": "status", "value": "completed", "disabled": true },
+                    { "key": "date_from", "value": "2026-01-01", "disabled": true },
+                    { "key": "date_to", "value": "2026-12-31", "disabled": true },
+                    { "key": "profit_type", "value": "profit", "disabled": true }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create Call Transaction",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"organization_id\": 1,\n  \"ai_agent_id\": 1,\n  \"call_id\": \"call_demo_001\",\n  \"duration\": 120,\n  \"platform_cost\": 1.50,\n  \"organization_revenue\": 3.00,\n  \"status\": \"completed\",\n  \"started_at\": \"2026-12-02 10:00:00\",\n  \"ended_at\": \"2026-12-02 10:02:00\"\n}"
+                },
+                "url": "{{base_url}}/call-transactions"
+              }
+            },
+            {
+              "name": "Call Transactions Summary",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/call-transactions/summary",
+                  "host": ["{{base_url}}"],
+                  "path": ["call-transactions", "summary"],
+                  "query": [
+                    { "key": "search", "value": "", "disabled": true },
+                    { "key": "organization_id", "value": "{{organization_id}}", "disabled": true },
+                    { "key": "ai_agent_id", "value": "{{agent_id}}", "disabled": true },
+                    { "key": "status", "value": "completed", "disabled": true },
+                    { "key": "date_from", "value": "2026-01-01", "disabled": true },
+                    { "key": "date_to", "value": "2026-12-31", "disabled": true },
+                    { "key": "profit_type", "value": "profit", "disabled": true }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Call Transactions Organization Summary",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/call-transactions/organization-summary",
+                  "host": ["{{base_url}}"],
+                  "path": ["call-transactions", "organization-summary"],
+                  "query": [
+                    { "key": "date_from", "value": "2026-01-01", "disabled": true },
+                    { "key": "date_to", "value": "2026-12-31", "disabled": true }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Export Call Transactions",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "text/csv" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/call-transactions/export",
+                  "host": ["{{base_url}}"],
+                  "path": ["call-transactions", "export"],
+                  "query": [
+                    { "key": "search", "value": "", "disabled": true },
+                    { "key": "organization_id", "value": "{{organization_id}}", "disabled": true },
+                    { "key": "ai_agent_id", "value": "{{agent_id}}", "disabled": true },
+                    { "key": "status", "value": "completed", "disabled": true },
+                    { "key": "date_from", "value": "2026-01-01", "disabled": true },
+                    { "key": "date_to", "value": "2026-12-31", "disabled": true },
+                    { "key": "profit_type", "value": "profit", "disabled": true }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Outbound Campaigns",
+          "item": [
+            {
+              "name": "List Campaigns",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/campaigns",
+                  "host": ["{{base_url}}"],
+                  "path": ["campaigns"],
+                  "query": [
+                    { "key": "search", "value": "", "disabled": true },
+                    { "key": "organization_id", "value": "{{organization_id}}", "disabled": true },
+                    { "key": "ai_agent_id", "value": "{{agent_id}}", "disabled": true },
+                    { "key": "status", "value": "draft", "disabled": true }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create Campaign",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "const id = json?.campaign?.id || json?.data?.id || json?.id;",
+                      "if (id) pm.collectionVariables.set('campaign_id', String(id));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"organization_id\": 1,\n  \"ai_agent_id\": 1,\n  \"name\": \"Q4 Outreach Campaign\",\n  \"outbound_number\": \"+919876543210\"\n}"
+                },
+                "url": "{{base_url}}/campaigns"
+              }
+            },
+            {
+              "name": "Show Campaign",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/campaigns/{{campaign_id}}"
+              }
+            },
+            {
+              "name": "Import Campaign Contacts (CSV / XLSX)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": ""
+                    }
+                  ]
+                },
+                "url": "{{base_url}}/campaigns/{{campaign_id}}/contacts/import"
+              }
+            },
+            {
+              "name": "List Campaign Contacts",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/campaigns/{{campaign_id}}/contacts"
+              }
+            },
+            {
+              "name": "Get Campaign Progress",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/campaigns/{{campaign_id}}/progress"
+              }
+            },
+            {
+              "name": "Start Campaign",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/campaigns/{{campaign_id}}/start"
+              }
+            },
+            {
+              "name": "Pause Campaign",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/campaigns/{{campaign_id}}/pause"
+              }
+            },
+            {
+              "name": "Resume Campaign",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/campaigns/{{campaign_id}}/resume"
+              }
+            },
+            {
+              "name": "Stop Campaign",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/campaigns/{{campaign_id}}/stop"
+              }
+            },
+            {
+              "name": "Export Campaign Report",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/octet-stream" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/campaigns/{{campaign_id}}/export?format=csv",
+                  "host": ["{{base_url}}"],
+                  "path": ["campaigns", "{{campaign_id}}", "export"],
+                  "query": [
+                    { "key": "format", "value": "csv" }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. HomeEase",
+      "description": "HomeEase customer mobile APIs (`backend/routes/homeease/api.php`). Uses `{{homeease_token}}`.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{homeease_token}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Customer OTP Authentication & Profile",
+          "item": [
+            {
+              "name": "Send OTP",
+              "request": {
+                "auth": { "type": "noauth" },
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"+919876543210\"\n}"
+                },
+                "url": "{{base_url}}/homeease/send-otp"
+              }
+            },
+            {
+              "name": "Verify OTP",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json && json.token) {",
+                      "  pm.collectionVariables.set('homeease_token', json.token);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": { "type": "noauth" },
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"+919876543210\",\n  \"otp\": \"123456\"\n}"
+                },
+                "url": "{{base_url}}/homeease/verify-otp"
+              }
+            },
+            {
+              "name": "Get My Profile",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/homeease/me"
+              }
+            },
+            {
+              "name": "Update My Profile",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"John Doe\",\n  \"email\": \"john@example.com\"\n}"
+                },
+                "url": "{{base_url}}/homeease/me"
+              }
+            },
+            {
+              "name": "Logout",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/homeease/logout"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Service Catalogue",
+          "item": [
+            {
+              "name": "List Cities",
+              "request": {
+                "auth": { "type": "noauth" },
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/homeease/cities"
+              }
+            },
+            {
+              "name": "List Categories",
+              "request": {
+                "auth": { "type": "noauth" },
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/homeease/categories"
+              }
+            },
+            {
+              "name": "List Services",
+              "request": {
+                "auth": { "type": "noauth" },
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/homeease/services",
+                  "host": ["{{base_url}}"],
+                  "path": ["homeease", "services"],
+                  "query": [
+                    { "key": "category_id", "value": "{{category_id}}", "disabled": true },
+                    { "key": "featured", "value": "1", "disabled": true },
+                    { "key": "search", "value": "AC", "disabled": true },
+                    { "key": "per_page", "value": "15", "disabled": true }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Get Service Details",
+              "request": {
+                "auth": { "type": "noauth" },
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/homeease/services/{{service_id}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Saved Customer Addresses",
+          "item": [
+            {
+              "name": "List Addresses",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/homeease/addresses"
+              }
+            },
+            {
+              "name": "Create Address",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "const id = json?.data?.id || json?.address?.id || json?.id;",
+                      "if (id) pm.collectionVariables.set('address_id', String(id));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"city_id\": 1,\n  \"label\": \"Home\",\n  \"contact_name\": \"John Doe\",\n  \"contact_phone\": \"+919876543210\",\n  \"address_line\": \"42 Residency Road, Flat 3B\",\n  \"landmark\": \"Near Central Park\",\n  \"postal_code\": \"560001\",\n  \"is_default\": true\n}"
+                },
+                "url": "{{base_url}}/homeease/addresses"
+              }
+            },
+            {
+              "name": "Update Address",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"label\": \"Office\",\n  \"address_line\": \"88 Tech Park Avenue\",\n  \"landmark\": \"Opposite Metro Station\",\n  \"postal_code\": \"560002\"\n}"
+                },
+                "url": "{{base_url}}/homeease/addresses/{{address_id}}"
+              }
+            },
+            {
+              "name": "Set Default Address",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/homeease/addresses/{{address_id}}/default"
+              }
+            },
+            {
+              "name": "Delete Address",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/homeease/addresses/{{address_id}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Slots, Bookings, Cancellation & Reviews",
+          "item": [
+            {
+              "name": "Get Available Slots",
+              "request": {
+                "auth": { "type": "noauth" },
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/homeease/available-slots?service_id={{service_id}}&city_id={{city_id}}&date=2026-12-03",
+                  "host": ["{{base_url}}"],
+                  "path": ["homeease", "available-slots"],
+                  "query": [
+                    { "key": "service_id", "value": "{{service_id}}" },
+                    { "key": "city_id", "value": "{{city_id}}" },
+                    { "key": "date", "value": "2026-12-03" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List My Bookings",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/homeease/bookings",
+                  "host": ["{{base_url}}"],
+                  "path": ["homeease", "bookings"],
+                  "query": [
+                    { "key": "status", "value": "upcoming", "disabled": true }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create Booking",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "const id = json?.data?.id || json?.booking?.id || json?.id;",
+                      "if (id) pm.collectionVariables.set('booking_id', String(id));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"address_id\": 1,\n  \"booking_date\": \"2026-12-03\",\n  \"start_time\": \"10:00\",\n  \"service_ids\": [1],\n  \"customer_notes\": \"Please ring the doorbell on arrival.\"\n}"
+                },
+                "url": "{{base_url}}/homeease/bookings"
+              }
+            },
+            {
+              "name": "Get Booking Details",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "url": "{{base_url}}/homeease/bookings/{{booking_id}}"
+              }
+            },
+            {
+              "name": "Cancel Booking",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cancellation_reason\": \"Rescheduling to another day.\"\n}"
+                },
+                "url": "{{base_url}}/homeease/bookings/{{booking_id}}/cancel"
+              }
+            },
+            {
+              "name": "Submit Booking Review",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Accept", "value": "application/json" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"rating\": 5,\n  \"review\": \"Great service, arrived on time!\"\n}"
+                },
+                "url": "{{base_url}}/homeease/bookings/{{booking_id}}/review"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

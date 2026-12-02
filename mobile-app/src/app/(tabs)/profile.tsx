@@ -15,6 +15,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect, useRouter } from "expo-router";
+import ServerUrlModal from "@/components/ServerUrlModal";
+import { DEFAULT_API_BASE_URL, getApiBaseUrl } from "@/services/api";
 import { logout } from "@/services/auth";
 import {
   CustomerProfile,
@@ -40,10 +42,16 @@ export default function ProfileScreen() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const [serverUrl, setServerUrl] = useState(DEFAULT_API_BASE_URL);
+  const [serverModalVisible, setServerModalVisible] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
+
+      getApiBaseUrl().then((url) => {
+        if (active) setServerUrl(url);
+      });
 
       const loadProfile = async () => {
         try {
@@ -162,6 +170,20 @@ export default function ProfileScreen() {
           </Pressable>
         ))}
 
+        <Pressable
+          style={styles.option}
+          onPress={() => setServerModalVisible(true)}
+        >
+          <Text style={styles.optionIcon}>🌐</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.optionTitle}>Server Connection</Text>
+            <Text style={styles.serverSubtext} numberOfLines={1}>
+              {serverUrl}
+            </Text>
+          </View>
+          <Text style={styles.arrow}>›</Text>
+        </Pressable>
+
         <TouchableOpacity onPress={logout} style={styles.logoutBtn}>
           <Text style={styles.logoutText}>Logout</Text>
         </TouchableOpacity>
@@ -237,6 +259,15 @@ export default function ProfileScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <ServerUrlModal
+        visible={serverModalVisible}
+        onClose={() => setServerModalVisible(false)}
+        onSaved={(newUrl) => {
+          setServerUrl(newUrl);
+          setSuccessMsg(`Server URL updated to ${newUrl}`);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -296,6 +327,7 @@ const styles = StyleSheet.create({
   },
   optionIcon: { fontSize: 19, width: 38 },
   optionTitle: { flex: 1, color: "#344440", fontSize: 14, fontWeight: "600" },
+  serverSubtext: { fontSize: 11, color: "#7B8582", marginTop: 2 },
   arrow: { color: "#89928F", fontSize: 23 },
   logoutBtn: {
     backgroundColor: "#087F75",

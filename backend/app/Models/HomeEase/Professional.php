@@ -47,4 +47,9 @@ class Professional extends Model
     {
         return $this->hasMany(ProfessionalAvailability::class);
     }
+
+    public function reviews()
+    {
+        return $this->hasMany(BookingReview::class);
+    }
 }

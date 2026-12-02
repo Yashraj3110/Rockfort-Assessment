@@ -133,6 +133,29 @@ export default function BookingScreen() {
     [addresses, selectedAddress],
   );
 
+  // Deduplicate slots by start_time since professionals are auto-assigned.
+  const groupedSlots = useMemo(() => {
+    const map = new Map<
+      string,
+      { start_time: string; end_time: string; count: number }
+    >();
+    for (const slot of slots) {
+      const existing = map.get(slot.start_time);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(slot.start_time, {
+          start_time: slot.start_time,
+          end_time: slot.end_time,
+          count: 1,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.start_time.localeCompare(b.start_time),
+    );
+  }, [slots]);
+
   // Load available slots whenever date or address changes.
   const loadSlots = useCallback(async () => {
     if (!selectedDate || !serviceID || !selectedAddressData) return;
@@ -192,7 +215,6 @@ export default function BookingScreen() {
 
     try {
       const result = await createBooking({
-        professional_id: selectedSlot!.professional_id,
         address_id: selectedAddress!,
         booking_date: selectedDate,
         start_time: selectedSlot!.start_time,
@@ -535,7 +557,7 @@ export default function BookingScreen() {
                 <Text style={styles.inlineAddBtnText}>Retry Slots</Text>
               </Pressable>
             </View>
-          ) : slots.length === 0 ? (
+          ) : groupedSlots.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>
                 No available slots for this date.
@@ -546,16 +568,19 @@ export default function BookingScreen() {
             </View>
           ) : (
             <View style={styles.slotGrid}>
-              {slots.map((slot, index) => {
-                const active =
-                  selectedSlot?.professional_id === slot.professional_id &&
-                  selectedSlot?.start_time === slot.start_time;
+              {groupedSlots.map((slot) => {
+                const active = selectedSlot?.start_time === slot.start_time;
 
                 return (
                   <Pressable
-                    key={`${slot.professional_id}-${slot.start_time}-${index}`}
+                    key={slot.start_time}
                     onPress={() => {
-                      setSelectedSlot(slot);
+                      setSelectedSlot({
+                        professional_id: 0,
+                        professional_name: "Auto-assigned",
+                        start_time: slot.start_time,
+                        end_time: slot.end_time,
+                      });
                       setFieldErrors((prev) => ({
                         ...prev,
                         start_time: "",
@@ -584,7 +609,8 @@ export default function BookingScreen() {
                       ]}
                       numberOfLines={1}
                     >
-                      {slot.professional_name}
+                      {slot.count}{" "}
+                      {slot.count === 1 ? "pro available" : "pros available"}
                     </Text>
                   </Pressable>
                 );

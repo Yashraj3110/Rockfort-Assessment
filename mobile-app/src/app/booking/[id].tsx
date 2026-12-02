@@ -22,6 +22,7 @@ import {
   formatCurrency,
   formatDuration,
   formatTime12,
+  submitBookingReview,
 } from "@/services/homeease";
 
 const STATUS_STYLES: Record<
@@ -48,6 +49,12 @@ export default function BookingDetailsScreen() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState("");
   const [statusFeedback, setStatusFeedback] = useState("");
+
+  const [reviewModalVisible, setReviewModalVisible] = useState(false);
+  const [rating, setRating] = useState(5);
+  const [reviewText, setReviewText] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState("");
 
   const loadBooking = useCallback(async () => {
     if (!id) {
@@ -84,6 +91,29 @@ export default function BookingDetailsScreen() {
 
   const canCancel =
     booking?.status === "pending" || booking?.status === "assigned";
+  const canReview = booking?.status === "completed" && !booking?.review;
+
+  const handleSubmitReview = async () => {
+    if (!booking) return;
+    try {
+      setSubmittingReview(true);
+      setReviewError("");
+      const res = await submitBookingReview(booking.id, {
+        rating,
+        review: reviewText,
+      });
+      setBooking(res.booking);
+      setReviewModalVisible(false);
+      setReviewText("");
+      setStatusFeedback(res.message);
+    } catch (err: any) {
+      setReviewError(
+        extractApiError(err, "Unable to submit review. Please try again."),
+      );
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   const handleCancelBooking = async () => {
     if (!booking) return;
@@ -292,6 +322,33 @@ export default function BookingDetailsScreen() {
           </View>
         </View>
 
+        {/* Rating & Review Card */}
+        {booking.review && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Your Rating & Review</Text>
+            <Text style={styles.starsLine}>
+              {"★".repeat(booking.review.rating)}
+              {"☆".repeat(5 - booking.review.rating)} ({booking.review.rating}/5)
+            </Text>
+            {!!booking.review.review && (
+              <Text style={styles.secondaryLine}>{booking.review.review}</Text>
+            )}
+          </View>
+        )}
+
+        {canReview && (
+          <Pressable
+            style={styles.reviewButton}
+            onPress={() => {
+              setRating(5);
+              setReviewError("");
+              setReviewModalVisible(true);
+            }}
+          >
+            <Text style={styles.reviewButtonText}>★ Rate & Review Service</Text>
+          </Pressable>
+        )}
+
         {canCancel && (
           <Pressable
             style={styles.cancelButton}
@@ -304,6 +361,81 @@ export default function BookingDetailsScreen() {
           </Pressable>
         )}
       </ScrollView>
+
+      {/* Rate & Review Modal */}
+      <Modal
+        visible={reviewModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReviewModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Rate Your Experience</Text>
+            <Text style={styles.modalSubtitle}>
+              How was {booking.professional?.name || "your service"}?
+            </Text>
+
+            <View style={styles.starRow}>
+              {[1, 2, 3, 4, 5].map((value) => (
+                <Pressable
+                  key={value}
+                  onPress={() => setRating(value)}
+                  style={styles.starButton}
+                >
+                  <Text
+                    style={[
+                      styles.starIcon,
+                      value <= rating && styles.starIconActive,
+                    ]}
+                  >
+                    ★
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <TextInput
+              style={styles.reasonInput}
+              placeholder="Share feedback about the service (optional)"
+              placeholderTextColor="#929B98"
+              multiline
+              maxLength={1000}
+              value={reviewText}
+              onChangeText={setReviewText}
+            />
+
+            {!!reviewError && (
+              <Text style={styles.modalError}>{reviewError}</Text>
+            )}
+
+            <View style={styles.modalActions}>
+              <Pressable
+                style={styles.keepBtn}
+                disabled={submittingReview}
+                onPress={() => setReviewModalVisible(false)}
+              >
+                <Text style={styles.keepBtnText}>Close</Text>
+              </Pressable>
+
+              <Pressable
+                style={[
+                  styles.submitReviewBtn,
+                  submittingReview && { opacity: 0.6 },
+                ]}
+                disabled={submittingReview}
+                onPress={handleSubmitReview}
+              >
+                {submittingReview ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.confirmCancelText}>Submit Review</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Cancel Confirmation Modal */}
       <Modal
@@ -482,6 +614,31 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   cancelButtonText: { color: "#B42318", fontWeight: "800", fontSize: 14 },
+  reviewButton: {
+    backgroundColor: "#087F75",
+    borderRadius: 13,
+    paddingVertical: 15,
+    alignItems: "center",
+    marginTop: 6,
+  },
+  reviewButtonText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
+  starsLine: { fontSize: 16, fontWeight: "800", color: "#D97706" },
+  starRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 10,
+    marginTop: 14,
+  },
+  starButton: { padding: 4 },
+  starIcon: { fontSize: 32, color: "#D5DDD9" },
+  starIconActive: { color: "#F59E0B" },
+  submitReviewBtn: {
+    flex: 1,
+    backgroundColor: "#087F75",
+    borderRadius: 11,
+    paddingVertical: 13,
+    alignItems: "center",
+  },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.45)",

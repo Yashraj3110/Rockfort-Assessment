@@ -228,7 +228,17 @@ export default function BookingsScreen() {
                   <Text style={styles.price}>
                     {formatCurrency(booking.total_amount)}
                   </Text>
-                  <Text style={styles.detailsLink}>View Details ›</Text>
+                  <View style={styles.footerRight}>
+                    {booking.status === "completed" &&
+                      (booking.review ? (
+                        <Text style={styles.ratedTag}>
+                          ★ {booking.review.rating}/5
+                        </Text>
+                      ) : (
+                        <Text style={styles.rateTag}>Rate & Review</Text>
+                      ))}
+                    <Text style={styles.detailsLink}>View Details ›</Text>
+                  </View>
                 </View>
               </Pressable>
             );
@@ -345,5 +355,24 @@ const styles = StyleSheet.create({
     borderTopColor: "#F0F3F2",
   },
   price: { fontSize: 15, fontWeight: "800", color: "#172B2A" },
+  footerRight: { flexDirection: "row", alignItems: "center", gap: 10 },
+  ratedTag: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#B26A00",
+    backgroundColor: "#FFF5DF",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  rateTag: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#087F75",
+    backgroundColor: "#E5F5F2",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
   detailsLink: { fontSize: 12, fontWeight: "700", color: "#087F75" },
 });

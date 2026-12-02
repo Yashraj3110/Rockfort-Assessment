@@ -92,6 +92,14 @@ export type BookingItemRecord = {
   total_price: number | string;
 };
 
+export type BookingReviewRecord = {
+  id: number;
+  booking_id: number;
+  rating: number;
+  review?: string | null;
+  created_at?: string;
+};
+
 export type BookingRecord = {
   id: number;
   booking_reference: string;
@@ -118,6 +126,7 @@ export type BookingRecord = {
     name: string;
     phone?: string | null;
     rating?: number | string | null;
+    total_reviews?: number | null;
   } | null;
   address?: CustomerAddress | null;
   city?: {
@@ -125,10 +134,11 @@ export type BookingRecord = {
     name: string;
     state?: string;
   } | null;
+  review?: BookingReviewRecord | null;
 };
 
 export type CreateBookingPayload = {
-  professional_id: number;
+  professional_id?: number;
   address_id: number;
   booking_date: string;
   start_time: string;
@@ -369,6 +379,20 @@ export async function cancelBooking(
   });
   return {
     message: res.data?.message || "Booking cancelled successfully.",
+    booking: res.data?.data ?? res.data?.booking,
+  };
+}
+
+export async function submitBookingReview(
+  id: number | string,
+  payload: { rating: number; review?: string },
+): Promise<{ message: string; booking: BookingRecord }> {
+  const res = await api.post(`/bookings/${id}/review`, {
+    rating: payload.rating,
+    ...(payload.review?.trim() ? { review: payload.review.trim() } : {}),
+  });
+  return {
+    message: res.data?.message || "Thank you for your review!",
     booking: res.data?.data ?? res.data?.booking,
   };
 }

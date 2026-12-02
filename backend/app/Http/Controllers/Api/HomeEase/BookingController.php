@@ -7,6 +7,7 @@ use App\Models\HomeEase\Professional;
 use App\Models\HomeEase\ProfessionalAvailability;
 use App\Models\HomeEase\ProfessionalService;
 use App\Models\HomeEase\Booking;
+use App\Models\HomeEase\BookingReview;
 use App\Models\HomeEase\Service;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -15,6 +16,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 class BookingController extends Controller
 {
+    private function bookingRelations(): array
+    {
+        return [
+            'items',
+            'professional:id,name,phone,rating,total_reviews',
+            'address.city:id,name,state',
+            'city:id,name,state',
+            'review',
+        ];
+    }
+
     public function index(Request $request)
     {
         $request->validate([
@@ -25,12 +37,7 @@ class BookingController extends Controller
 
         $bookings = $request->user()
             ->bookings()
-            ->with([
-                'items',
-                'professional:id,name,phone,rating',
-                'address.city:id,name,state',
-                'city:id,name,state',
-            ])
+            ->with($this->bookingRelations())
             ->when($status, function ($query, $status) {
                 if ($status === 'upcoming') {
                     $query->whereIn('status', ['pending', 'assigned', 'in_progress']);
@@ -52,12 +59,7 @@ class BookingController extends Controller
     {
         $booking = $request->user()
             ->bookings()
-            ->with([
-                'items',
-                'professional:id,name,phone,rating',
-                'address.city:id,name,state',
-                'city:id,name,state',
-            ])
+            ->with($this->bookingRelations())
             ->findOrFail($id);
 
         return response()->json([
@@ -88,12 +90,7 @@ class BookingController extends Controller
                 'cancelled_at' => now(),
             ]);
 
-            return $booking->fresh()->load([
-                'items',
-                'professional:id,name,phone,rating',
-                'address.city:id,name,state',
-                'city:id,name,state',
-            ]);
+            return $booking->fresh()->load($this->bookingRelations());
         });
 
         return response()->json([
@@ -101,6 +98,54 @@ class BookingController extends Controller
             'message' => 'Booking cancelled successfully.',
             'data' => $booking,
         ]);
+    }
+
+    public function review(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'review' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $booking = DB::connection('homeease')->transaction(function () use ($request, $id, $validated) {
+            $booking = $request->user()
+                ->bookings()
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            if ($booking->status !== 'completed') {
+                abort(422, 'Only completed bookings can be reviewed.');
+            }
+
+            if ($booking->review()->exists()) {
+                abort(422, 'You have already reviewed this booking.');
+            }
+
+            BookingReview::create([
+                'booking_id' => $booking->id,
+                'customer_id' => $request->user()->id,
+                'professional_id' => $booking->professional_id,
+                'rating' => (int) $validated['rating'],
+                'review' => trim((string) ($validated['review'] ?? '')) ?: null,
+            ]);
+
+            $stats = BookingReview::where('professional_id', $booking->professional_id)
+                ->selectRaw('COUNT(*) as total, AVG(rating) as avg_rating')
+                ->first();
+
+            Professional::where('id', $booking->professional_id)->update([
+                'total_reviews' => (int) ($stats->total ?? 0),
+                'rating' => round((float) ($stats->avg_rating ?? 0), 2),
+            ]);
+
+            return $booking->fresh()->load($this->bookingRelations());
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Thank you for rating your booking!',
+            'data' => $booking,
+        ], 201);
     }
 
     public function availableSlots(Request $request)
@@ -174,7 +219,7 @@ class BookingController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'professional_id' => 'required|integer|exists:homeease.professionals,id',
+            'professional_id' => 'nullable|integer|exists:homeease.professionals,id',
             'address_id' => 'required|integer|exists:homeease.customer_addresses,id',
             'booking_date' => 'required|date|after_or_equal:today',
             'start_time' => 'required|date_format:H:i',
@@ -191,14 +236,6 @@ class BookingController extends Controller
             ->firstOrFail();
 
         $booking = DB::connection('homeease')->transaction(function () use ($validated, $customer, $address) {
-
-            // Lock the professional row to serialize concurrent booking requests.
-            $professional = Professional::where('id', $validated['professional_id'])
-                ->where('status', 'active')
-                ->where('is_available', true)
-                ->lockForUpdate()
-                ->firstOrFail();
-
             $services = Service::whereIn('id', $validated['service_ids'])
                 ->where('is_active', true)
                 ->get();
@@ -207,62 +244,75 @@ class BookingController extends Controller
                 abort(422, 'One or more services are unavailable.');
             }
 
-            // Ensure this professional offers every selected service.
-            $mappings = ProfessionalService::where('professional_id', $professional->id)
-                ->whereIn('service_id', $services->pluck('id'))
-                ->where('is_active', true)
-                ->get()
-                ->keyBy('service_id');
-
-            if ($mappings->count() !== $services->count()) {
-                abort(422, 'The selected professional does not offer all selected services.');
-            }
-
-            $subtotal = 0;
-            $duration = 0;
-
-            foreach ($services as $service) {
-                $mapping = $mappings->get($service->id);
-                $price = $mapping->custom_price ?? $service->price;
-
-                $subtotal += (float) $price;
-                $duration += $service->duration_minutes;
-            }
-
-            $start = Carbon::parse(
-                $validated['booking_date'] . ' ' . $validated['start_time']
-            );
-
+            $duration = (int) $services->sum('duration_minutes');
+            $start = Carbon::parse($validated['booking_date'] . ' ' . $validated['start_time']);
             $end = $start->copy()->addMinutes($duration);
 
             if ($start->lte(now())) {
                 abort(422, 'Please select a future time slot.');
             }
 
-            // Verify the professional's weekly working hours.
             $dayOfWeek = $start->dayOfWeekIso;
+            $startTimeStr = $start->format('H:i:s');
+            $endTimeStr = $end->format('H:i:s');
 
-            $availability = ProfessionalAvailability::where('professional_id', $professional->id)
-                ->where('day_of_week', $dayOfWeek)
+            // Lock eligible professionals in ascending ID order to prevent deadlocks
+            // and serialize concurrent requests competing for the last available pro.
+            $candidateQuery = Professional::where('city_id', $address->city_id)
+                ->where('status', 'active')
                 ->where('is_available', true)
-                ->where('start_time', '<=', $start->format('H:i:s'))
-                ->where('end_time', '>=', $end->format('H:i:s'))
-                ->exists();
+                ->when(!empty($validated['professional_id']), function ($query) use ($validated) {
+                    $query->where('id', $validated['professional_id']);
+                });
 
-            if (!$availability) {
-                abort(422, 'The professional is not available for this time slot.');
+            foreach ($services as $service) {
+                $candidateQuery->whereHas('services', function ($query) use ($service) {
+                    $query->where('services.id', $service->id)
+                        ->where('professional_services.is_active', true);
+                });
             }
 
-            // Check for overlapping active bookings.
-            $conflict = Booking::where('professional_id', $professional->id)
-                ->whereDate('booking_date', $validated['booking_date'])
-                ->whereIn('status', ['pending', 'assigned', 'in_progress'])
-                ->where('start_time', '<', $end->format('H:i:s'))
-                ->where('end_time', '>', $start->format('H:i:s'))
-                ->exists();
+            $candidates = $candidateQuery
+                ->whereHas('availabilities', function ($query) use ($dayOfWeek, $startTimeStr, $endTimeStr) {
+                    $query->where('day_of_week', $dayOfWeek)
+                        ->where('is_available', true)
+                        ->where('start_time', '<=', $startTimeStr)
+                        ->where('end_time', '>=', $endTimeStr);
+                })
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
 
-            if ($conflict) {
-                abort(409, 'This time slot has already been booked.');
+            if ($candidates->isEmpty()) {
+                abort(422, 'No professionals are eligible for this service, city, or time slot.');
+            }
+
+            // Pick the highest-rated candidate without an overlapping active booking.
+            $professional = $candidates
+                ->sortByDesc('rating')
+                ->first(function (Professional $candidate) use ($validated, $startTimeStr, $endTimeStr) {
+                    return !Booking::where('professional_id', $candidate->id)
+                        ->whereDate('booking_date', $validated['booking_date'])
+                        ->whereIn('status', ['pending', 'assigned', 'in_progress'])
+                        ->where('start_time', '<', $endTimeStr)
+                        ->where('end_time', '>', $startTimeStr)
+                        ->exists();
+                });
+
+            if (!$professional) {
+                abort(409, 'This time slot has already been booked. No professionals remain available.');
+            }
+
+            $mappings = ProfessionalService::where('professional_id', $professional->id)
+                ->whereIn('service_id', $services->pluck('id'))
+                ->where('is_active', true)
+                ->get()
+                ->keyBy('service_id');
+
+            $subtotal = 0;
+            foreach ($services as $service) {
+                $mapping = $mappings->get($service->id);
+                $subtotal += (float) ($mapping?->custom_price ?? $service->price);
             }
 
             $booking = Booking::create([
@@ -272,19 +322,19 @@ class BookingController extends Controller
                 'address_id' => $address->id,
                 'city_id' => $address->city_id,
                 'booking_date' => $validated['booking_date'],
-                'start_time' => $start->format('H:i:s'),
-                'end_time' => $end->format('H:i:s'),
+                'start_time' => $startTimeStr,
+                'end_time' => $endTimeStr,
                 'subtotal' => $subtotal,
                 'tax_amount' => 0,
                 'discount_amount' => 0,
                 'total_amount' => $subtotal,
-                'status' => 'pending',
+                'status' => 'assigned',
                 'payment_status' => 'pending',
                 'customer_notes' => $validated['customer_notes'] ?? null,
             ]);
 
             foreach ($services as $service) {
-                $price = $mappings->get($service->id)->custom_price ?? $service->price;
+                $price = $mappings->get($service->id)?->custom_price ?? $service->price;
 
                 $booking->items()->create([
                     'service_id' => $service->id,
@@ -301,13 +351,8 @@ class BookingController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Booking created successfully. Complete payment to confirm it.',
-            'booking' => $booking->load([
-                'items',
-                'professional:id,name,phone,rating',
-                'address.city:id,name,state',
-                'city:id,name,state',
-            ]),
+            'message' => 'Booking confirmed and professional assigned.',
+            'booking' => $booking->load($this->bookingRelations()),
         ], 201);
     }
 }

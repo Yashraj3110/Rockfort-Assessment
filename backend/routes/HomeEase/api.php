@@ -41,6 +41,7 @@ Route::prefix('homeease')->middleware(UseHomeEaseSanctum::class)->group(function
         Route::post('/bookings', [BookingController::class, 'store']);
         Route::get('/bookings/{id}', [BookingController::class, 'show']);
         Route::post('/bookings/{id}/cancel', [BookingController::class, 'cancel']);
+        Route::post('/bookings/{id}/review', [BookingController::class, 'review']);
     });
 
 

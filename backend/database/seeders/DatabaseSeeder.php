@@ -5,17 +5,18 @@ namespace Database\Seeders;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // Clear Spatie permission cache
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+        // Create permissions and roles first
+        $this->call([
+            PermissionSeeder::class,
+            RoleSeeder::class,
+        ]);
 
-        // Create organizations and related data
+        // Create organizations and demo data
         \App\Models\Organization::factory(50)->create();
 
         $this->call([
@@ -24,13 +25,7 @@ class DatabaseSeeder extends Seeder
             CampaignSeeder::class,
         ]);
 
-        // Create Admin role if it doesn't exist
-        $role = Role::firstOrCreate([
-            'name' => 'Admin',
-            'guard_name' => 'web',
-        ]);
-
-        // Create or update test user
+        // Create Super Admin test account
         $user = User::updateOrCreate(
             ['email' => 'test@example.com'],
             [
@@ -39,7 +34,7 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // Assign Admin role
-        $user->syncRoles([$role]);
+        // Assign Super Admin role
+        $user->syncRoles(['Super Admin']);
     }
 }

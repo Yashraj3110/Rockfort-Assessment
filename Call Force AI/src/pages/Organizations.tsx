@@ -44,7 +44,7 @@ export default function Organizations() {
   const [bulkLoading, setBulkLoading] = useState(false);
   const [showPrimaryFilters, setShowPrimaryFilters] = useState(false);
   const [showFeatureFilters, setShowFeatureFilters] = useState(false);
-  const navigate = useNavigate();
+const navigate = useNavigate();
   const activePrimaryFilters = [status, dateFrom, dateTo].filter(
     Boolean,
   ).length;
@@ -646,7 +646,7 @@ export default function Organizations() {
                           </button>
                           <button
                             className="btn btn-sm btn-outline-primary"
-                            onClick={() => Navigate(`/organizations/${org.id}`)}
+                            onClick={() => navigate(`/organizations/${org.id}`)}
                           >
                             View
                           </button>

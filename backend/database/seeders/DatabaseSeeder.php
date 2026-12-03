@@ -3,31 +3,43 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class DatabaseSeeder extends Seeder
 {
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        // Clear Spatie permission cache
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
+        // Create organizations and related data
         \App\Models\Organization::factory(50)->create();
-        $this->call([
-            AiAgentSeeder::class,
-        ]);
 
         $this->call([
+            AiAgentSeeder::class,
             CallTransactionSeeder::class,
-        ]);
-        $this->call([
             CampaignSeeder::class,
         ]);
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+
+        // Create Admin role if it doesn't exist
+        $role = Role::firstOrCreate([
+            'name' => 'Admin',
+            'guard_name' => 'web',
         ]);
+
+        // Create or update test user
+        $user = User::updateOrCreate(
+            ['email' => 'test@example.com'],
+            [
+                'name' => 'Test User',
+                'password' => Hash::make('password'),
+            ]
+        );
+
+        // Assign Admin role
+        $user->syncRoles([$role]);
     }
 }

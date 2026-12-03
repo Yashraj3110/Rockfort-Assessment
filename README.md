@@ -28,6 +28,33 @@ Install the following before running the project:
 
 ---
 
+## Backend Environment
+
+The following database settings are used in `backend/.env`:
+
+```env
+APP_URL=http://127.0.0.1:8000
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=call_force_ai
+DB_USERNAME=root
+DB_PASSWORD=
+
+HOMEEASE_DB_HOST=127.0.0.1
+HOMEEASE_DB_PORT=3306
+HOMEEASE_DB_DATABASE=homeease
+HOMEEASE_DB_USERNAME=root
+HOMEEASE_DB_PASSWORD=
+
+QUEUE_CONNECTION=database
+```
+
+Update the credentials according to your local MySQL setup.
+
+---
+
 ## Running the Project Locally
 
 Create two MySQL databases:
@@ -172,32 +199,6 @@ http://127.0.0.1:8000/api/homeease
 
 ---
 
-## Backend Environment
-
-The following database settings are used in `backend/.env`:
-
-```env
-APP_URL=http://127.0.0.1:8000
-
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=call_force_ai
-DB_USERNAME=root
-DB_PASSWORD=
-
-HOMEEASE_DB_HOST=127.0.0.1
-HOMEEASE_DB_PORT=3306
-HOMEEASE_DB_DATABASE=homeease
-HOMEEASE_DB_USERNAME=root
-HOMEEASE_DB_PASSWORD=
-
-QUEUE_CONNECTION=database
-```
-
-Update the credentials according to your local MySQL setup.
-
----
 
 ## Test Accounts
 

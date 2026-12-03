@@ -152,7 +152,7 @@ If your computer's IP address changes, use **Change Server URL** on the Login sc
 
 The APK can be downloaded from the Expo EAS build page:
 
-[Download HomeEase Android APK](https://expo.dev/accounts/yashraj3110s-team/projects/HomeEase/builds/3fae70d8-b385-4256-8413-d73b87bcc300)
+[Download HomeEase Android APK](https://expo.dev/accounts/yashraj3110s-team/projects/HomeEase/builds/7514c24a-b855-434b-8f1c-3a4f35c908d9)
 
 Open the build page and download the APK once the build has finished.
 
